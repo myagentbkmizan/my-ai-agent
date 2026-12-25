@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My AI Agent</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #101522;
+      color: white;
+      text-align: center;
+    }
+    .app {
+      padding: 30px 18px;
+    }
+    h1 { color: #55d6ff; }
+    .chat {
+      background: #1b2638;
+      padding: 20px;
+      border-radius: 18px;
+      margin-top: 25px;
+    }
+    button {
+      background: #168cff;
+      color: white;
+      border: 0;
+      padding: 14px 22px;
+      border-radius: 12px;
+      margin: 8px;
+      font-size: 16px;
+    }
+    #status { color: #55d6ff; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>🤖 My AI Agent</h1>
+    <p>Your Personal AI Assistant</p>
+    <div class="chat">
+      <h3>আমি আপনার AI Assistant</h3>
+      <p id="status">আপনার নির্দেশের অপেক্ষায় আছি।</p>
+      <button onclick="speak()">🎤 কথা বলুন</button>
+      <button onclick="hello()">Hello AI</button>
+    </div>
+  </div>
+  <script>
+    function hello() {
+      document.getElementById("status").innerText =
+        "হ্যালো! আমি আপনার AI Assistant।";
+    }
+    function speak() {
+      if (!('webkitSpeechRecognition' in window)) {
+        alert("Chrome browser ব্যবহার করুন।");
+        return;
+      }
+      const recognition = new webkitSpeechRecognition();
+      recognition.lang = "bn-BD";
+      recognition.onresult = function(event) {
+        const text = event.results[0][0].transcript;
+        document.getElementById("status").innerText = text;
+      };
+      recognition.start();
+    }
+  </script>
+</body>
+</html>
