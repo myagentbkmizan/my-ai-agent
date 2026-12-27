@@ -154,7 +154,10 @@ private fun AssistantScreen() {
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        status = if (granted) "রিমাইন্ডার নোটিফিকেশন অনুমতি দেওয়া হয়েছে।" else "নোটিফিকেশন অনুমতি না থাকলে রিমাইন্ডার দেখানো নাও যেতে পারে।"\n    }\n\n    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        status = if (granted) "রিমাইন্ডার নোটিফিকেশন অনুমতি দেওয়া হয়েছে।" else "নোটিফিকেশন অনুমতি না থাকলে রিমাইন্ডার দেখানো নাও যেতে পারে।"
+    }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 try {
@@ -203,8 +206,13 @@ private fun AssistantScreen() {
     }
 
     val brainExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Personal Brain export ফাইলে সংরক্ষিত হয়েছে।" }.onFailure { status = "Brain export ব্যর্থ: ${it.message}" }\n    }\n    val brainImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching { val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; val count = hybridBrain.importJson(raw); status = "$countটি স্মৃতি লোকাল Brain-এ Import হয়েছে।" }.onFailure { status = "Brain import ব্যর্থ: ${it.message}" }\n    }\n\n    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (uri != null) runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Personal Brain export ফাইলে সংরক্ষিত হয়েছে।" }.onFailure { status = "Brain export ব্যর্থ: ${it.message}" }
+    }
+    val brainImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching { val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; val count = hybridBrain.importJson(raw); status = "$countটি স্মৃতি লোকাল Brain-এ Import হয়েছে।" }.onFailure { status = "Brain import ব্যর্থ: ${it.message}" }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) draft = VoiceCommandRouter.normalize(spoken)
     }
@@ -350,7 +358,7 @@ private fun AssistantScreen() {
         if (value in setOf("হোম", "home", "হোমে যাও")) return if (AgentAccessibilityService.goHome()) "Home নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
         if (value in setOf("ব্যাক", "back", "পেছনে যাও")) return if (AgentAccessibilityService.goBack()) "Back নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
         if (value in setOf("রিসেন্টস", "recent apps", "সাম্প্রতিক অ্যাপ")) return if (AgentAccessibilityService.openRecents()) "Recent Apps খোলা হয়েছে।" else "Accessibility চালু করুন।"
-        if (value in setOf("স্ক্রিন পড়ো", "স্ক্রিন দেখাও", "read screen")) { val screen = AgentAccessibilityService.activeScreenText(); return if (screen.isBlank()) "স্ক্রিনের লেখা পাওয়া যায়নি। Accessibility চালু আছে কি না দেখুন।" else "স্ক্রিনের লেখা+"\\n"+screen }
+        if (value in setOf("স্ক্রিন পড়ো", "স্ক্রিন দেখাও", "read screen")) { val screen = AgentAccessibilityService.activeScreenText(); return if (screen.isBlank()) "স্ক্রিনের লেখা পাওয়া যায়নি। Accessibility চালু আছে কি না দেখুন।" else "স্ক্রিনের লেখা:\\n" + screen }
         val tap = Regex("^(?:ট্যাপ|tap)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})$").matchEntire(value)
         if (tap != null) return if (AgentAccessibilityService.tap(tap.groupValues[1].toFloat(), tap.groupValues[2].toFloat())) "ট্যাপ পাঠানো হয়েছে।" else "ট্যাপ ব্যর্থ; Accessibility চালু করুন।"
         val swipe = Regex("^(?:সোয়াইপ|সোয়াইপ|swipe)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})\\s+(?:থেকে|to)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})$").matchEntire(value)
@@ -564,7 +572,8 @@ private fun AssistantScreen() {
                 }
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
-                OutlinedButton(onClick = { brainExportLauncher.launch("my_ai_brain_export.json") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Export") }\n                OutlinedButton(onClick = { brainImportLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Import") }
+                OutlinedButton(onClick = { brainExportLauncher.launch("my_ai_brain_export.json") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Export") }
+                OutlinedButton(onClick = { brainImportLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Import") }
                 Text("এজেন্ট টুলস", modifier = Modifier.padding(18.dp), style = MaterialTheme.typography.titleSmall)
                 AgentCapabilityRegistry.all.forEach { capability ->
                     ListItem(headlineContent = { Text(capability.title) }, supportingContent = { Text(capability.note) }, leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) })
