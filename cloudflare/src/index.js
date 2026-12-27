@@ -91,7 +91,7 @@ export default {
     if (message.length > 50000) return json({ error: "বার্তা/ফাইলের লেখা অনেক বড়।" }, 413, origin);
     const plan = buildPlan(message);
     const agent = plan.analysis.agent || chooseAgent(message);
-    if (!env.GEMINI_API_KEY) return json({ reply: localReply(message), agent, plan, brain: "my-ai-hybrid-v1", mode: "local-only" }, 200, origin);
+    if (!env.GEMINI_API_KEY && String(body?.provider || "gemini").toLowerCase() === "gemini") return json({ reply: localReply(message), agent, plan, brain: "my-ai-hybrid-v1", mode: "local-only" }, 200, origin);
     const instructions = "You are My AI Agent, a Bengali-first personal assistant. Reply in the user's language. " + AGENTS[agent] +
       " Be honest about limitations. Ask confirmation before consequential actions. Do not facilitate gambling, betting, or real-money game automation.";
     try {
