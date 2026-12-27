@@ -40,7 +40,7 @@ export default {
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, provider: "gemini", model: MODEL, aiConfigured: Boolean(env.GEMINI_API_KEY) }, 200, origin);
+      return json({ ok: true, provider: "gemini", model: MODEL, aiConfigured: Boolean(env.GEMINI_API_KEY), deployment: "my-ai-agent-diag-20261227-a" }, 200, origin);
     }
     if (request.method === "GET" && url.pathname === "/agents") {
       return json({ agents: Object.keys(AGENTS) }, 200, origin);
@@ -48,7 +48,7 @@ export default {
     if (request.method !== "POST" || url.pathname !== "/chat") {
       return json({ error: "Not found" }, 404, origin);
     }
-    if (!env.GEMINI_API_KEY) return json({ error: "Cloudflare Worker secret GEMINI_API_KEY is missing." }, 503, origin);
+    if (!env.GEMINI_API_KEY) return json({ error: "Cloudflare Worker secret GEMINI_API_KEY is missing.", diagnostic: "my-ai-agent-diag-20261227-a", secretPresent: false }, 503, origin);
     let body;
     try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
     const message = String(body?.message || "").trim();
