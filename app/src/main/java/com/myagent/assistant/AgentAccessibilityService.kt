@@ -102,9 +102,9 @@ class AgentAccessibilityService : AccessibilityService() {
                     else -> listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").trim()
                 }
                 if (label.isNotBlank()) output.append(label).append("\n")
-                for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1)
+                for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1, "$path.$i")
             }
-            visit(root, 0)
+            visit(root, 0, "0")
             return output.toString().take(maxChars)
         }
 
@@ -113,7 +113,7 @@ class AgentAccessibilityService : AccessibilityService() {
             val service = active ?: return ScreenSnapshot("", emptyList(), System.currentTimeMillis())
             val root = service.rootInActiveWindow ?: return ScreenSnapshot("", emptyList(), System.currentTimeMillis())
             val elements = mutableListOf<ScreenElement>()
-            fun visit(node: AccessibilityNodeInfo?, depth: Int) {
+            fun visit(node: AccessibilityNodeInfo?, depth: Int, path: String) {
                 if (node == null || depth > 16 || elements.size >= maxItems) return
                 if (node.isVisibleToUser) {
                     val label = when {
@@ -124,7 +124,7 @@ class AgentAccessibilityService : AccessibilityService() {
                     val bounds = android.graphics.Rect()
                     node.getBoundsInScreen(bounds)
                     if (label.isNotBlank() || node.isClickable || node.isEditable || node.isScrollable) {
-                        val identity = "${node.viewIdResourceName.orEmpty()}|${node.className}|${bounds.flattenToString()}"
+                        val identity = "${node.viewIdResourceName.orEmpty()}|${node.className}|$path"
                         elements += ScreenElement(
                             id = identity,
                             label = label.take(240),

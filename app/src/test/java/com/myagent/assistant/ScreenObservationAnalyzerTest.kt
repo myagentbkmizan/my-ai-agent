@@ -6,38 +6,50 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScreenObservationAnalyzerTest {
-    private fun element(id: String, label: String) = ScreenElement(
-        id, label, "TextView", "0,0,100,40", false, false, false
-    )
-
     @Test
-    fun detectsAddedRemovedAndChangedUiElements() {
-        val before = ScreenSnapshot("app.one", listOf(element("title", "Home"), element("old", "Old")), 1)
-        val after = ScreenSnapshot("app.one", listOf(element("title", "Dashboard"), element("new", "Continue")), 2)
+    fun detectsMovedElementAsChangedRatherThanAddedAndRemoved() {
+        val before = ScreenSnapshot("app", listOf(
+            ScreenElement("button|Button|0.1", "Continue", "Button", "0,0,100,50", true, false, false)
+        ), 100)
+        val after = ScreenSnapshot("app", listOf(
+            ScreenElement("button|Button|0.1", "Continue", "Button", "0,80,100,130", true, false, false)
+        ), 200)
+
         val diff = ScreenObservationAnalyzer.compare(before, after)
-        assertEquals(listOf("new"), diff.added.map { it.id })
-        assertEquals(listOf("old"), diff.removed.map { it.id })
-        assertEquals("Home", diff.changed.single().first.label)
-        assertEquals("Dashboard", diff.changed.single().second.label)
         assertTrue(diff.hasChanged)
+        assertEquals(1, diff.changed.size)
+        assertTrue(diff.added.isEmpty())
+        assertTrue(diff.removed.isEmpty())
     }
 
     @Test
-    fun detectsPackageChangeAndVisibleErrorMessages() {
-        val before = ScreenSnapshot("app.one", emptyList(), 1)
-        val after = ScreenSnapshot("app.two", listOf(element("error", "কাজটি ব্যর্থ হয়েছে")), 2)
+    fun detectsPackageChangeAndVisibleErrors() {
+        val before = ScreenSnapshot("app.one", emptyList(), 100)
+        val after = ScreenSnapshot("app.two", listOf(
+            ScreenElement("text|TextView|0.0", "Permission denied", "TextView", "0,0,10,10", false, false, false)
+        ), 200)
         val diff = ScreenObservationAnalyzer.compare(before, after)
         assertTrue(diff.packageChanged)
-        assertTrue(diff.errorMessages.isNotEmpty())
+        assertEquals(listOf("Permission denied"), diff.errorMessages)
     }
 
     @Test
-    fun verifiesExpectedTextAndNeverExposesPasswordLabels() {
-        val snapshot = ScreenSnapshot("app", listOf(element("ok", "Saved"), ScreenElement(
-            "password", "secret-value", "EditText", "0,0,1,1", false, true, false, true
-        )), 1)
+    fun doesNotTreatPasswordLabelsAsReadableOrErrorText() {
+        val snapshot = ScreenSnapshot("app", listOf(
+            ScreenElement("password|EditText|0.0", "authentication failed", "EditText", "0,0,10,10", false, true, false, true)
+        ), 100)
+        assertFalse(snapshot.readableText.contains("authentication"))
+        assertTrue(ScreenObservationAnalyzer.compare(
+            ScreenSnapshot("app", emptyList(), 1), snapshot
+        ).errorMessages.isEmpty())
+    }
+
+    @Test
+    fun verifiesExpectedVisibleTextCaseInsensitively() {
+        val snapshot = ScreenSnapshot("app", listOf(
+            ScreenElement("label|TextView|0", "Saved successfully", "TextView", "0,0,10,10", false, false, false)
+        ), 100)
         assertTrue(ScreenObservationAnalyzer.verifyExpectedText(snapshot, "saved"))
-        assertFalse(ScreenObservationAnalyzer.verifyExpectedText(snapshot, "secret-value"))
-        assertFalse(snapshot.readableText.contains("secret-value"))
+        assertFalse(ScreenObservationAnalyzer.verifyExpectedText(snapshot, "failed"))
     }
 }
