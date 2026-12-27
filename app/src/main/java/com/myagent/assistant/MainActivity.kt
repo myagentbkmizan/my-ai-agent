@@ -133,6 +133,7 @@ private fun AssistantScreen() {
     var providerStatus by remember { mutableStateOf("AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…") }
     var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
     var generatedFileBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingImageSaveName by remember { mutableStateOf<String?>(null) }
     val memoryStore = remember { PersonalMemoryStore(prefs) }
     val hybridBrain = remember { HybridBrainEngine(prefs) }
     val personalBrain = remember { PersonalBrainOrchestrator() }
@@ -257,6 +258,18 @@ private fun AssistantScreen() {
             status = "বাস্তব PDF ফাইল তৈরি ও সংরক্ষণ হয়েছে।"
         }.onFailure { status = "PDF সংরক্ষণ ব্যর্থ: ${it.message}" }
         generatedFileBytes = null
+    }
+
+    val imageSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri: Uri? ->
+        val fileName = pendingImageSaveName
+        if (uri != null && fileName != null) runCatching {
+            val source = File(context.filesDir, fileName)
+            require(source.isFile) { "তৈরি ছবির ফাইল পাওয়া যায়নি।" }
+            context.contentResolver.openOutputStream(uri)?.use { output -> source.inputStream().use { it.copyTo(output) } }
+                ?: throw IllegalStateException("ছবি সংরক্ষণের ফাইল খোলা যায়নি।")
+            status = "ছবিটি ফোনে সংরক্ষণ হয়েছে।"
+        }.onFailure { status = "ছবি সংরক্ষণ ব্যর্থ: \${it.message}" }
+        pendingImageSaveName = null
     }
 
     val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -806,6 +819,12 @@ private fun AssistantScreen() {
                                 }
                                 if (imageBitmap != null) {
                                     Image(bitmap = imageBitmap, contentDescription = "তৈরি করা ছবি", modifier = Modifier.widthIn(max = 270.dp).heightIn(max = 320.dp))
+                                    if (message.imageFileName != null) {
+                                        OutlinedButton(onClick = {
+                                            pendingImageSaveName = message.imageFileName
+                                            imageSaveLauncher.launch(message.imageFileName)
+                                        }, enabled = !busy) { Text("ছবি ফোনে সংরক্ষণ") }
+                                    }
                                 }
                             }
                         }
