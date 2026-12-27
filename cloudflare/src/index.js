@@ -40,7 +40,29 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "hybrid", brain: "my-ai-hybrid-v1", languageModel: listProviders(env).some(provider => provider.configured) ? "provider-configured" : "local-only", model: MODEL, fallbackModel: FALLBACK_MODEL, aiConfigured: listProviders(env).some(provider => provider.configured), geminiConfigured: Boolean(env.GEMINI_API_KEY), imageConfigured: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY), searchConfigured: Boolean(env.BRAVE_SEARCH_API_KEY) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/agents") return json({ brain: "my-ai-hybrid-v1", agents: Object.keys(AGENTS) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/models") return json({ defaultProvider: "gemini", providers: listProviders(env) }, 200, origin);
-    if (request.method === "GET" && url.pathname === "/capabilities") return json({ agents: Object.keys(AGENTS), capabilities: { chat: true, multiProvider: true, codingAgent: true, fileTextAnalysis: true, imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY), imageGeneration: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY), webSearch: Boolean(env.BRAVE_SEARCH_API_KEY), androidAppLaunch: true, universalAndroidControl: false, scheduledAutomation: false, localPersonalMemory: true, explicitPreferenceCapture: true }, providers: listProviders(env) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/capabilities") {
+      const providers = listProviders(env);
+      const configuredCount = providers.filter(provider => provider.configured).length;
+      return json({
+        agents: Object.keys(AGENTS),
+        capabilities: {
+          chat: configuredCount > 0,
+          multiProvider: configuredCount > 1,
+          codeGeneration: configuredCount > 0,
+          repositoryEditing: false,
+          fileTextAnalysis: Boolean(env.GEMINI_API_KEY),
+          imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY),
+          imageGeneration: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY),
+          webSearch: Boolean(env.BRAVE_SEARCH_API_KEY),
+          androidAppLaunch: false,
+          universalAndroidControl: false,
+          scheduledAutomation: false,
+          localPersonalMemory: false,
+          explicitPreferenceCapture: false
+        },
+        providers
+      }, 200, origin);
+    }
     if (request.method === "POST" && url.pathname === "/search") {
       if (!env.BRAVE_SEARCH_API_KEY) return json({ error: "Web search is not configured. Add BRAVE_SEARCH_API_KEY as a Cloudflare Worker secret." }, 503, origin);
       const parsedSearch = await readJsonBody(request, 32 * 1024);
