@@ -52,4 +52,18 @@ class ScreenObservationAnalyzerTest {
         assertTrue(ScreenObservationAnalyzer.verifyExpectedText(snapshot, "saved"))
         assertFalse(ScreenObservationAnalyzer.verifyExpectedText(snapshot, "failed"))
     }
+
+    @Test
+    fun boundsReadableTextAndDeduplicatesRepeatedLabels() {
+        val snapshot = ScreenSnapshot("app", listOf(
+            ScreenElement("a", "Repeat", "TextView", "0,0,1,1", false, false, false),
+            ScreenElement("b", "Repeat", "TextView", "0,1,1,2", false, false, false),
+            ScreenElement("c", "Tail", "TextView", "0,2,1,3", false, false, false)
+        ), 300)
+        assertEquals("Repeat\nTail", snapshot.readableText)
+        val oversized = ScreenSnapshot("app", listOf(
+            ScreenElement("long", "x".repeat(9000), "TextView", "", false, false, false)
+        ), 301)
+        assertEquals(8000, oversized.readableText.length)
+    }
 }
