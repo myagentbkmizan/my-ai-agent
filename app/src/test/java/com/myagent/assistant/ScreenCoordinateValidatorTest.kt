@@ -31,4 +31,12 @@ class ScreenCoordinateValidatorTest {
         assertTrue(ScreenCoordinateValidator.isSwipeWithin(10f, 20f, 300f, 700f, 360, 800))
         assertFalse(ScreenCoordinateValidator.isSwipeWithin(10f, 20f, 360f, 700f, 360, 800))
     }
+
+    @Test
+    fun acceptsTopLeftButRejectsExclusiveRightAndBottomEdges() {
+        assertTrue(ScreenCoordinateValidator.isPointWithin(0f, 0f, 1, 1))
+        assertFalse(ScreenCoordinateValidator.isPointWithin(1f, 0f, 1, 1))
+        assertFalse(ScreenCoordinateValidator.isPointWithin(0f, 1f, 1, 1))
+    }
+
 }
