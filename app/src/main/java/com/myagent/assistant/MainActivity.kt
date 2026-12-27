@@ -775,7 +775,7 @@ private fun AssistantScreen() {
                 }
             }
             Text(
-                when { imageMode -> "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY প্রয়োজন।"; searchMode -> "ওয়েব সার্চের জন্য BRAVE_SEARCH_API_KEY প্রয়োজন।"; else -> "একসাথে ৩০টি ছবি/ফাইল • সর্বমোট ১০০ MB পর্যন্ত। API ছাড়া ছবির বিষয়বস্তু বুঝতে on-device Vision মডেল প্রয়োজন।" },
+                when { imageMode -> "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY প্রয়োজন।"; searchMode -> "ওয়েব সার্চের জন্য BRAVE_SEARCH_API_KEY প্রয়োজন।"; else -> if (selectedProvider == "local") "একসাথে ৩০টি ফাইল • ফোনে মোট ১০০ MB পর্যন্ত। Offline Local Mode-এ ছবি বোঝার জন্য আলাদা Vision মডেল প্রয়োজন।" else "একসাথে ৩০টি ফাইল • ফোনে মোট ১০০ MB পর্যন্ত • AI-তে পাঠানো ছবি/PDF কমপ্রেসড মোট ৭ MB পর্যন্ত।" },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp)
