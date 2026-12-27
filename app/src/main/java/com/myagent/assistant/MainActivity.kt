@@ -381,7 +381,8 @@ private fun AssistantScreen() {
                         val result = JSONObject(responseText)
                         if (code !in 200..299) throw IllegalStateException(result.optString("error", "Search failed ($code)"))
                         val entries = result.optJSONArray("results") ?: JSONArray()
-                        if (entries.length() == 0) "কোনো অনুসন্ধান ফল পাওয়া যায়নি।"
+                        val aiSummary = result.optString("summary").trim()
+                        val searchResults = if (entries.length() == 0) "কোনো অনুসন্ধান ফল পাওয়া যায়নি।"
                         else (0 until entries.length()).mapNotNull { i ->
                             entries.optJSONObject(i)?.let { item ->
                                 val title = item.optString("title")
@@ -390,6 +391,7 @@ private fun AssistantScreen() {
                                 "• $title\n$description\n$url"
                             }
                         }.joinToString("\n\n").take(12000)
+                        listOf(aiSummary, searchResults).filter { it.isNotBlank() }.joinToString("\n\n")
                     } finally { connection.disconnect() }
                 }
                 val resultMessage = ChatMessage(summary, false)
@@ -555,7 +557,8 @@ private fun AssistantScreen() {
                         }
                         val requestBody = JSONObject().put("message", prompt).put("history", history).put("provider", selectedProvider)
                         if (file != null && file.data.isNotBlank()) {
-                            requestBody.put("attachment", JSONObject().put("mimeType", file.mime).put("data", file.data).put("name", file.name))
+                            val modelFiles = JSONArray(file.data)
+                            if (modelFiles.length() > 0) requestBody.put("attachment", JSONObject().put("files", modelFiles).put("name", file.name))
                         }
                         connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
                         val code = connection.responseCode
