@@ -57,6 +57,20 @@ class PersonalMemoryStore(private val prefs: SharedPreferences) {
     }
 
     @Synchronized
+    fun captureExplicitPreference(message: String): Boolean {
+        val value = message.trim()
+        if (value.isBlank() || value.length > 500) return false
+        val lower = value.lowercase(Locale.ROOT)
+        val explicit = listOf("আমি পছন্দ করি", "আমার পছন্দ", "আমি চাই সবসময়", "আমি চাই সব সময়", "i prefer", "i like", "my preference is")
+            .any { lower.contains(it) }
+        val sensitive = listOf("পাসওয়ার্ড", "পাসওয়ার্ড", "password", "api key", "secret", "otp", "pin code", "কার্ড নম্বর", "ব্যাংক অ্যাকাউন্ট")
+            .any { lower.contains(it) }
+        if (!explicit || sensitive) return false
+        remember("পছন্দ/দীর্ঘমেয়াদি নির্দেশ: " + value)
+        return true
+    }
+
+    @Synchronized
     fun forget(target: String): String {
         val key = target.trim()
         if (key.isBlank() || key.equals("সব", true) || key.equals("সবকিছু", true) || key.equals("all", true)) {
