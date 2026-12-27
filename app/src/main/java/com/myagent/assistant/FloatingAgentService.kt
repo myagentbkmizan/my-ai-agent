@@ -196,7 +196,8 @@ class FloatingAgentService : Service() {
         root.addView(inputView)
         root.addView(actions)
         val params = WindowManager.LayoutParams(
-            dp(300), WindowManager.LayoutParams.WRAP_CONTENT,
+            OverlayPanelPolicy.width(resources.displayMetrics.widthPixels, dp(300), dp(12)),
+            WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
