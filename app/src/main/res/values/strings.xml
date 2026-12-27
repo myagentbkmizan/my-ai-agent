@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_service_description">My AI Agent-এর অনুমোদিত নির্দেশে ফোনে ট্যাপ, সোয়াইপ, Back ও Home কাজ করতে ব্যবহৃত হয়। ব্যবহারকারী Android Settings থেকে নিজে অনুমতি চালু করবেন।</string>
+</resources>
