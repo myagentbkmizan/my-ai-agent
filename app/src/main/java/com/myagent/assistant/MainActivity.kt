@@ -55,6 +55,7 @@ private fun AssistantScreen() {
     val messages = remember { mutableStateListOf(ChatMessage("আসসালামু আলাইকুম! আমি My AI Agent। Cloudflare AI backend-এ সংযুক্ত হতে প্রস্তুত।", false)) }
     val scope = rememberCoroutineScope()
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
 
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { }
@@ -117,8 +118,10 @@ private fun AssistantScreen() {
                 }
                 messages.add(ChatMessage(reply, false))
                 status = "সংযুক্ত"
-                tts?.language = Locale("bn", "BD")
-                tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "agent-reply")
+                if (voiceEnabled) {
+                    tts?.language = Locale("bn", "BD")
+                    tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "agent-reply")
+                }
             } catch (e: Exception) {
                 messages.add(ChatMessage("দুঃখিত, সংযোগে সমস্যা হয়েছে: ${e.message ?: "অজানা সমস্যা"}", false))
                 status = "সংযোগ ব্যর্থ"
@@ -131,6 +134,17 @@ private fun AssistantScreen() {
             Column {
                 Text("My AI Agent", fontWeight = FontWeight.Bold)
                 Text(status, style = MaterialTheme.typography.labelSmall)
+            }
+        }, actions = {
+            TextButton(onClick = {
+                voiceEnabled = !voiceEnabled
+                prefs.edit().putBoolean("voice_enabled", voiceEnabled).apply()
+                if (!voiceEnabled) tts?.stop()
+            }) {
+                Text(if (voiceEnabled) "ভয়েস চালু" else "ভয়েস বন্ধ")
+            }
+            TextButton(onClick = { tts?.stop() }) {
+                Text("থামাও")
             }
         })
     }) { padding ->
