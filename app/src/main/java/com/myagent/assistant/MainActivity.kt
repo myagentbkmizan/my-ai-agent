@@ -634,20 +634,25 @@ private fun AssistantScreen() {
 
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(messages) { message ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
+                        if (!message.fromUser) {
+                            Image(painterResource(R.drawable.ic_agent_mark), contentDescription = "My AI Agent", modifier = Modifier.padding(end = 8.dp, top = 4.dp).size(28.dp))
+                        }
                         Surface(
-                            color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 300.dp)
+                            color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(if (message.fromUser) 22.dp else 8.dp),
+                            tonalElevation = if (message.fromUser) 1.dp else 0.dp,
+                            modifier = Modifier.widthIn(max = 310.dp)
                         ) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(message.text)
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(message.text, style = MaterialTheme.typography.bodyLarge)
                                 val imageBitmap = remember(message.imageFileName) {
                                     message.imageFileName?.let { name ->
                                         runCatching { BitmapFactory.decodeFile(File(context.filesDir, name).absolutePath)?.asImageBitmap() }.getOrNull()
                                     }
                                 }
                                 if (imageBitmap != null) {
-                                    Image(bitmap = imageBitmap, contentDescription = "তৈরি করা ছবি", modifier = Modifier.widthIn(max = 260.dp).heightIn(max = 320.dp))
+                                    Image(bitmap = imageBitmap, contentDescription = "তৈরি করা ছবি", modifier = Modifier.widthIn(max = 270.dp).heightIn(max = 320.dp))
                                 }
                             }
                         }
@@ -655,36 +660,51 @@ private fun AssistantScreen() {
                 }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (attachment != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("📎 ${attachment!!.name}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { attachment = null }) { Text("বাদ দিন") }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy) {
-                    Icon(Icons.Default.AttachFile, contentDescription = "ফাইল সংযুক্ত করুন")
-                }
-                OutlinedTextField(
-                    value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                    placeholder = { Text(when { imageMode -> "কেমন ছবি তৈরি করব? বিস্তারিত লিখুন…"; searchMode -> "ওয়েবে কী খুঁজব?"; else -> "বাংলায় লিখুন…" }) }, maxLines = 4
-                )
-                IconButton(onClick = {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(26.dp),
+                tonalElevation = 2.dp
+            ) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (attachment != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AttachFile, contentDescription = null)
+                            Text(attachment!!.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            TextButton(onClick = { attachment = null }) { Text("বাদ দিন") }
                         }
-                        runCatching { speechLauncher.launch(intent) }.onFailure { status = "Speech Recognition চালু করা যায়নি।" }
-                    } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Icon(Icons.Default.Mic, contentDescription = "ভয়েস ইনপুট") }
-                IconButton(onClick = { when { imageMode -> generateImage(); searchMode -> searchWeb(); else -> sendMessage() } }, enabled = !busy && (draft.isNotBlank() || (!imageMode && !searchMode && attachment != null))) {
-                    Icon(Icons.Default.Send, contentDescription = "পাঠান")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                            Icon(Icons.Default.AttachFile, contentDescription = "ফাইল সংযুক্ত করুন")
+                        }
+                        OutlinedTextField(
+                            value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
+                            placeholder = { Text(when { imageMode -> "কেমন ছবি তৈরি করব?"; searchMode -> "ওয়েবে কী খুঁজব?"; else -> "যেকোনো কিছু জিজ্ঞেস করুন" }) },
+                            maxLines = 5,
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                        IconButton(onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                                }
+                                runCatching { speechLauncher.launch(intent) }.onFailure { status = "Speech Recognition চালু করা যায়নি।" }
+                            } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }) { Icon(Icons.Default.Mic, contentDescription = "ভয়েস ইনপুট") }
+                        FilledIconButton(onClick = { when { imageMode -> generateImage(); searchMode -> searchWeb(); else -> sendMessage() } }, enabled = !busy && (draft.isNotBlank() || (!imageMode && !searchMode && attachment != null))) {
+                            Icon(Icons.Default.Send, contentDescription = "পাঠান")
+                        }
+                    }
                 }
             }
-            Text(when { imageMode -> "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY সেট থাকতে হবে।"; searchMode -> "ওয়েব সার্চের জন্য Worker-এ BRAVE_SEARCH_API_KEY সেট থাকতে হবে।"; else -> "ফাইল: ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল (সর্বোচ্চ ৭ MB)।" }, style = MaterialTheme.typography.labelSmall)
-            Text("ওয়েক-ওয়ার্ড চালু থাকলে স্থায়ী নোটিফিকেশন দেখা যাবে; বাংলা Speech Recognition প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
-            Text("ফোনের অন্য অ্যাপ নিয়ন্ত্রণ এখনো যুক্ত হয়নি; Accessibility অনুমতি ও আলাদা নিরাপদ বাস্তবায়ন প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
+            Text(
+                when { imageMode -> "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY প্রয়োজন।"; searchMode -> "ওয়েব সার্চের জন্য BRAVE_SEARCH_API_KEY প্রয়োজন।"; else -> "ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল সংযুক্ত করা যাবে।" },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
         }
     }
     }
