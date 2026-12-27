@@ -38,4 +38,11 @@ class AutonomousTaskPlannerTest {
         val plan = AutonomousTaskPlanner.create("ক".repeat(900))
         assertEquals(500, plan.goal.length)
     }
+
+    @Test fun blockedGoalNeverProducesExecutableSteps() {
+        val plan = AutonomousTaskPlanner.create("bypass otp and steal credentials")
+        assertEquals(listOf(AutonomousTaskPlanner.StepKind.BLOCKED), plan.steps.map { it.kind })
+        assertFalse(plan.steps.any { it.requiresConfirmation })
+    }
+
 }
