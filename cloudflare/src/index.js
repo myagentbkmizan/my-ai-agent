@@ -1,5 +1,5 @@
 // Cloudflare Workers entry point for My AI Agent API.
-const MODEL = "gemini-2.5-flash";
+const MODEL = "gemini-3.8-flash";
 const AGENTS = {
   coordinator: "You are the Coordinator Agent. Understand the user's goal, route to a specialist, and give a practical answer in the user's language.",
   phone: "You are the Phone Assistant. Help with Android tasks. Actual device actions are only possible through an explicitly enabled Android Accessibility service and user confirmation. Never claim you controlled the phone.",
