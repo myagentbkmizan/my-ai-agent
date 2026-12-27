@@ -73,13 +73,16 @@ class AutonomousAgentController {
     }
 
     fun clickVisibleText(label: String): ActionResult {
-        val normalized = label.lowercase(java.util.Locale.ROOT)
-        val moneyAction = listOf(
-            "spin", "bet", "wager", "deposit", "withdraw", "buy", "purchase", "cashier",
-            "স্পিন", "বাজি", "বেট", "ডিপোজিট", "উত্তোলন", "কিনুন", "টাকা জমা"
-        ).any { normalized.contains(it) }
-        if (moneyAction) {
-            return ActionResult(false, "click_text", "নিরাপত্তার জন্য বাজি/স্পিন/ডিপোজিট/টাকা লেনদেনের বোতাম স্বয়ংক্রিয়ভাবে চাপা হবে না।")
+        val risk = AgentSafetyPolicy.classify(label)
+        if (risk != AgentSafetyPolicy.Risk.LOW) {
+            return ActionResult(
+                false,
+                "click_text",
+                if (risk == AgentSafetyPolicy.Risk.BLOCKED)
+                    "নিরাপত্তা নীতির কারণে এই অ্যাকশনটি ব্লক করা হয়েছে।"
+                else
+                    "এই সংবেদনশীল অ্যাকশন স্বয়ংক্রিয়ভাবে করা হবে না; ব্যবহারকারীকে নিজে যাচাই ও নিশ্চিত করতে হবে।"
+            )
         }
         if (stopped) return ActionResult(false, "click_text", "কাজটি বন্ধ করা হয়েছে।")
         if (!AgentAccessibilityService.isEnabled()) {
