@@ -32,4 +32,10 @@ class BrowserUrlResolverTest {
         assertNull(BrowserUrlResolver.resolve("https:///path"))
         assertNull(BrowserUrlResolver.resolve(""))
     }
+
+    @Test fun rejectsIpv4MappedPrivateIpv6Targets() {
+        assertNull(BrowserUrlResolver.resolve("http://[::ffff:127.0.0.1]"))
+        assertNull(BrowserUrlResolver.resolve("http://[::ffff:192.168.1.10]"))
+    }
+
 }
