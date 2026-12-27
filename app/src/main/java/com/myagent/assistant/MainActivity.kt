@@ -153,7 +153,7 @@ private fun AssistantScreen() {
         else status = "ওয়েক-ওয়ার্ডের জন্য মাইক্রোফোন অনুমতি প্রয়োজন।"
     }
 
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->\n        status = if (granted) "রিমাইন্ডার নোটিফিকেশন অনুমতি দেওয়া হয়েছে।" else "নোটিফিকেশন অনুমতি না থাকলে রিমাইন্ডার দেখানো নাও যেতে পারে।"\n    }\n\n    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 try {
@@ -371,7 +371,7 @@ private fun AssistantScreen() {
         val clean = text.trim()
         if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) return taskEngine.list().joinToString("\\n") { "• ${it.title} — ${LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.triggerAt), ZoneId.systemDefault())}" }.ifBlank { "কোনো রিমাইন্ডার নেই।" }
         val match = Regex("^(?:রিমাইন্ডার|remind me)\\s*[:：]?\\s*(\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2})\\s*[|｜-]\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean) ?: return null
-        return try { val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")); val saved = taskEngine.schedule(match.groupValues[2], date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()); if (saved == null) "সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার সংরক্ষিত: ${saved.title} — $date" } catch (_: Exception) { "ফরম্যাট: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }
+        return try { val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")); val saved = taskEngine.schedule(match.groupValues[2], date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()); if (saved != null && android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS); if (saved == null) "সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার সংরক্ষিত: ${saved.title} — $date" } catch (_: Exception) { "ফরম্যাট: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }
     }
 
     fun processAppLaunch(text: String): String? {
