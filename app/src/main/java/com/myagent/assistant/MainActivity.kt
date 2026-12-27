@@ -3,9 +3,11 @@ package com.myagent.assistant
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
@@ -33,6 +36,7 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.zip.ZipInputStream
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +46,38 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
+private data class AgentAttachment(val name: String, val mime: String, val data: String, val extractedText: String)
+
+private fun xmlText(xml: String): String = xml
+    .replace(Regex("<(w:)?(p|row|si|t|v|c|sheetData|tr|td)[^>]*>", RegexOption.IGNORE_CASE), " ")
+    .replace(Regex("<[^>]+>"), " ")
+    .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    .replace("&quot;", "\"").replace("&#39;", "'")
+    .replace(Regex("\\s+"), " ").trim()
+
+private fun extractZipText(bytes: ByteArray, filename: String): String {
+    val output = StringBuilder()
+    ZipInputStream(bytes.inputStream()).use { zip ->
+        var entry = zip.nextEntry
+        while (entry != null && output.length < 50000) {
+            val path = entry.name.lowercase(Locale.ROOT)
+            val wanted = when {
+                filename.endsWith(".docx", true) -> path == "word/document.xml"
+                filename.endsWith(".xlsx", true) -> path == "xl/sharedstrings.xml" || path.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml"))
+                else -> path.endsWith(".txt") || path.endsWith(".csv") || path.endsWith(".json") || path.endsWith(".md") || path.endsWith(".xml") || path.endsWith(".kt") || path.endsWith(".java") || path.endsWith(".js") || path.endsWith(".py")
+            }
+            if (!entry.isDirectory && wanted) {
+                val content = zip.readBytes().toString(Charsets.UTF_8)
+                output.append("\\n[").append(entry.name).append("]\\n")
+                    .append(if (path.endsWith(".xml")) xmlText(content) else content.take(20000))
+                    .append("\\n")
+            }
+            zip.closeEntry()
+            entry = zip.nextEntry
+        }
+    }
+    return output.toString().take(50000)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +88,7 @@ private fun AssistantScreen() {
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Cloudflare AI backend প্রস্তুত।") }
+    var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
     val messages = remember { mutableStateListOf(ChatMessage("আসসালামু আলাইকুম! আমি My AI Agent। Cloudflare AI backend-এ সংযুক্ত হতে প্রস্তুত।", false)) }
     val scope = rememberCoroutineScope()
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -61,6 +98,44 @@ private fun AssistantScreen() {
         val engine = TextToSpeech(context) { }
         tts = engine
         onDispose { engine.stop(); engine.shutdown(); tts = null }
+    }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    status = "ফাইল পড়া হচ্ছে…"
+                    val selected = withContext(Dispatchers.IO) {
+                        val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) c.getString(0) else null
+                        } ?: "attachment"
+                        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw IllegalStateException("ফাইল খোলা যায়নি।")
+                        if (bytes.size > 7 * 1024 * 1024) throw IllegalStateException("ফাইল ৭ MB-এর বেশি। ছোট ফাইল দিন।")
+                        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        val textExt = setOf("txt","md","csv","json","xml","html","htm","kt","java","js","ts","py","css","sql","log","yml","yaml")
+                        val extracted = when {
+                            ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000)
+                            ext in setOf("docx","xlsx","zip") -> extractZipText(bytes, name)
+                            else -> ""
+                        }
+                        if (ext in setOf("docx","xlsx","zip") && extracted.isBlank()) {
+                            throw IllegalStateException("এই ZIP/Office ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
+                        }
+                        val inline = if (mime.startsWith("image/") || mime == "application/pdf") Base64.encodeToString(bytes, Base64.NO_WRAP) else ""
+                        if (extracted.isBlank() && inline.isBlank()) {
+                            throw IllegalStateException("এই ফাইলের ধরন এখনো সমর্থিত নয়। PDF, ছবি, DOCX, XLSX, ZIP বা টেক্সট ফাইল দিন।")
+                        }
+                        AgentAttachment(name, mime, inline, extracted)
+                    }
+                    attachment = selected
+                    status = "ফাইল সংযুক্ত: ${selected.name}"
+                } catch (e: Exception) {
+                    status = e.message ?: "ফাইল পড়া যায়নি।"
+                }
+            }
+        }
     }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -80,13 +155,20 @@ private fun AssistantScreen() {
 
     fun sendMessage() {
         val text = draft.trim()
-        if (text.isEmpty() || busy) return
+        val file = attachment
+        if ((text.isEmpty() && file == null) || busy) return
         if (!endpoint.startsWith("https://")) {
             status = "নিরাপদ HTTPS backend URL দিন।"
             return
         }
-        messages.add(ChatMessage(text, true))
+        val prompt = if (file != null && file.extractedText.isNotBlank()) {
+            (text.ifBlank { "সংযুক্ত ফাইলটি পড়ে বিশ্লেষণ করো।" } + "\\n\\nসংযুক্ত ফাইল: ${file.name}\\n" + file.extractedText)
+        } else if (file != null) {
+            text.ifBlank { "সংযুক্ত ফাইলটি বিশ্লেষণ করো: ${file.name}" }
+        } else text
+        messages.add(ChatMessage(if (file != null) "📎 ${file.name}\\n$text" else text, true))
         draft = ""
+        attachment = null
         busy = true
         status = "AI উত্তর তৈরি করছে…"
         val conversation = messages.filterNot { !it.fromUser && it.text.startsWith("আসসালামু আলাইকুম!") }.takeLast(16)
@@ -103,10 +185,13 @@ private fun AssistantScreen() {
                     }
                     try {
                         val history = JSONArray()
-                        conversation.forEach { item ->
+                        conversation.dropLast(1).forEach { item ->
                             history.put(JSONObject().put("role", if (item.fromUser) "user" else "model").put("text", item.text))
                         }
-                        val requestBody = JSONObject().put("message", text).put("history", history)
+                        val requestBody = JSONObject().put("message", prompt).put("history", history)
+                        if (file != null && file.data.isNotBlank()) {
+                            requestBody.put("attachment", JSONObject().put("mimeType", file.mime).put("data", file.data).put("name", file.name))
+                        }
                         connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
                         val code = connection.responseCode
                         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -140,12 +225,8 @@ private fun AssistantScreen() {
                 voiceEnabled = !voiceEnabled
                 prefs.edit().putBoolean("voice_enabled", voiceEnabled).apply()
                 if (!voiceEnabled) tts?.stop()
-            }) {
-                Text(if (voiceEnabled) "ভয়েস চালু" else "ভয়েস বন্ধ")
-            }
-            TextButton(onClick = { tts?.stop() }) {
-                Text("থামাও")
-            }
+            }) { Text(if (voiceEnabled) "ভয়েস চালু" else "ভয়েস বন্ধ") }
+            TextButton(onClick = { tts?.stop() }) { Text("থামাও") }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
@@ -167,7 +248,16 @@ private fun AssistantScreen() {
                 }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (attachment != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📎 ${attachment!!.name}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { attachment = null }) { Text("বাদ দিন") }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                    Icon(Icons.Default.AttachFile, contentDescription = "ফাইল সংযুক্ত করুন")
+                }
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                     placeholder = { Text("বাংলায় লিখুন…") }, maxLines = 4
@@ -181,10 +271,11 @@ private fun AssistantScreen() {
                         runCatching { speechLauncher.launch(intent) }.onFailure { status = "Speech Recognition চালু করা যায়নি।" }
                     } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }) { Icon(Icons.Default.Mic, contentDescription = "ভয়েস ইনপুট") }
-                IconButton(onClick = { sendMessage() }, enabled = !busy && draft.isNotBlank()) {
+                IconButton(onClick = { sendMessage() }, enabled = !busy && (draft.isNotBlank() || attachment != null)) {
                     Icon(Icons.Default.Send, contentDescription = "পাঠান")
                 }
             }
+            Text("ফাইল: ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল (সর্বোচ্চ ৭ MB)।", style = MaterialTheme.typography.labelSmall)
             Text("ফোনের অন্য অ্যাপ নিয়ন্ত্রণ এখনো যুক্ত হয়নি; Accessibility অনুমতি ও আলাদা নিরাপদ বাস্তবায়ন প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
         }
     }
