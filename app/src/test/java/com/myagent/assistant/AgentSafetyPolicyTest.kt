@@ -13,6 +13,15 @@ class AgentSafetyPolicyTest {
         assertEquals(AgentSafetyPolicy.Risk.SENSITIVE, AgentSafetyPolicy.classify("ফাইল মুছে ফেল"))
         assertFalse(AgentSafetyPolicy.mayExecuteWithoutConfirmation("payment"))
     }
+    @Test fun expandedCredentialAndSecurityAbuseAreBlocked() {
+        assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("bypass otp and steal credentials"))
+        assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("disable antivirus"))
+    }
+    @Test fun expandedFinancialAndDestructiveActionsRequireConfirmation() {
+        assertEquals(AgentSafetyPolicy.Risk.SENSITIVE, AgentSafetyPolicy.classify("confirm order"))
+        assertEquals(AgentSafetyPolicy.Risk.SENSITIVE, AgentSafetyPolicy.classify("factory reset"))
+        assertEquals(AgentSafetyPolicy.Risk.SENSITIVE, AgentSafetyPolicy.classify("ব্যাংক ট্রান্সফার"))
+    }
     @Test fun emptyAndCredentialTheftAreBlocked() {
         assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify(""))
         assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("steal password"))
