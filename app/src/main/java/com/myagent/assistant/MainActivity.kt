@@ -153,7 +153,8 @@ private fun AssistantScreen() {
         else status = "ওয়েক-ওয়ার্ডের জন্য মাইক্রোফোন অনুমতি প্রয়োজন।"
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->\n        status = if (granted) "রিমাইন্ডার নোটিফিকেশন অনুমতি দেওয়া হয়েছে।" else "নোটিফিকেশন অনুমতি না থাকলে রিমাইন্ডার দেখানো নাও যেতে পারে।"\n    }\n\n    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        status = if (granted) "রিমাইন্ডার নোটিফিকেশন অনুমতি দেওয়া হয়েছে।" else "নোটিফিকেশন অনুমতি না থাকলে রিমাইন্ডার দেখানো নাও যেতে পারে।"\n    }\n\n    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 try {
@@ -201,7 +202,9 @@ private fun AssistantScreen() {
         }
     }
 
-    val brainExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->\n        if (uri != null) runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Personal Brain export ফাইলে সংরক্ষিত হয়েছে।" }.onFailure { status = "Brain export ব্যর্থ: ${it.message}" }\n    }\n    val brainImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->\n        if (uri != null) runCatching { val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; val count = hybridBrain.importJson(raw); status = "$countটি স্মৃতি লোকাল Brain-এ Import হয়েছে।" }.onFailure { status = "Brain import ব্যর্থ: ${it.message}" }\n    }\n\n    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val brainExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Personal Brain export ফাইলে সংরক্ষিত হয়েছে।" }.onFailure { status = "Brain export ব্যর্থ: ${it.message}" }\n    }\n    val brainImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching { val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; val count = hybridBrain.importJson(raw); status = "$countটি স্মৃতি লোকাল Brain-এ Import হয়েছে।" }.onFailure { status = "Brain import ব্যর্থ: ${it.message}" }\n    }\n\n    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) draft = VoiceCommandRouter.normalize(spoken)
     }
@@ -239,7 +242,8 @@ private fun AssistantScreen() {
 
     fun memoryContext(query: String): String = listOf(memoryStore.context(query), hybridBrain.context(query)).filter { it.isNotBlank() }.joinToString("\\n")
 
-    fun generateImage() {\n        if (selectedProvider == "local") { status = "API ছাড়া নতুন ছবি রেন্ডার করা যায় না। Design Studio-র লোকাল টেমপ্লেট ব্যবহার করুন।"; return }
+    fun generateImage() {
+        if (selectedProvider == "local") { status = "API ছাড়া নতুন ছবি রেন্ডার করা যায় না। Design Studio-র লোকাল টেমপ্লেট ব্যবহার করুন।"; return }
         val prompt = draft.trim()
         if (prompt.isBlank() || busy) return
         if (attachment != null) { status = "ছবি তৈরির আগে সংযুক্ত ফাইল বাদ দিন।"; return }
@@ -288,7 +292,8 @@ private fun AssistantScreen() {
         }
     }
 
-    fun searchWeb() {\n        if (selectedProvider == "local") { status = "API-বিহীন Local Mode-এ লাইভ ওয়েব সার্চ চালানো হয় না।"; return }
+    fun searchWeb() {
+        if (selectedProvider == "local") { status = "API-বিহীন Local Mode-এ লাইভ ওয়েব সার্চ চালানো হয় না।"; return }
         val query = draft.trim()
         if (query.isBlank() || busy) return
         if (!endpoint.startsWith("https://")) { status = "নিরাপদ HTTPS backend URL দিন।"; return }
@@ -369,7 +374,9 @@ private fun AssistantScreen() {
 
     fun processReminderCommand(text: String): String? {
         val clean = text.trim()
-        val cancel = Regex("^(?:রিমাইন্ডার বাতিল|cancel reminder)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)\n        if (cancel != null) return if (taskEngine.cancel(cancel.groupValues[1].trim())) "রিমাইন্ডার বাতিল করা হয়েছে।" else "এই ID-তে রিমাইন্ডার পাওয়া যায়নি।"\n        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) return taskEngine.list().joinToString("\\n") { "• ID: ${it.id.take(8)} | ${it.title} — ${LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.triggerAt), ZoneId.systemDefault())}" }.ifBlank { "কোনো রিমাইন্ডার নেই।" }
+        val cancel = Regex("^(?:রিমাইন্ডার বাতিল|cancel reminder)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
+        if (cancel != null) return if (taskEngine.cancel(cancel.groupValues[1].trim())) "রিমাইন্ডার বাতিল করা হয়েছে।" else "এই ID-তে রিমাইন্ডার পাওয়া যায়নি।"
+        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) return taskEngine.list().joinToString("\\n") { "• ID: ${it.id.take(8)} | ${it.title} — ${LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.triggerAt), ZoneId.systemDefault())}" }.ifBlank { "কোনো রিমাইন্ডার নেই।" }
         val match = Regex("^(?:রিমাইন্ডার|remind me)\\s*[:：]?\\s*(\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2})\\s*[|｜-]\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean) ?: return null
         return try { val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")); val saved = taskEngine.schedule(match.groupValues[2], date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()); if (saved != null && android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS); if (saved == null) "সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার সংরক্ষিত: ${saved.title} — $date" } catch (_: Exception) { "ফরম্যাট: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }
     }
