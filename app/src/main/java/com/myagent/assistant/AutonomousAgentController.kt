@@ -117,15 +117,18 @@ class AutonomousAgentController {
         }
     }
 
-    fun tap(x: Float, y: Float): ActionResult = perform("tap") {
+    fun tap(x: Float, y: Float): ActionResult = perform("tap", AgentAccessibilityService.activeScreenText(2000)) {
         AgentAccessibilityService.tap(x, y)
     }
 
-    fun typeText(text: String): ActionResult = perform("type_text") {
-        text.isNotBlank() && AgentAccessibilityService.typeIntoFocusedField(text)
+    fun typeText(text: String): ActionResult = perform(
+        "type_text",
+        AgentAccessibilityService.activeScreenText(2000) + " " + text.take(500)
+    ) {
+        text.isNotBlank() && text.length <= 2000 && AgentAccessibilityService.typeIntoFocusedField(text)
     }
 
-    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): ActionResult = perform("swipe") {
+    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): ActionResult = perform("swipe", AgentAccessibilityService.activeScreenText(2000)) {
         AgentAccessibilityService.swipe(x1, y1, x2, y2)
     }
 
@@ -145,8 +148,11 @@ class AutonomousAgentController {
         AgentAccessibilityService.openRecents()
     }
 
-    private inline fun perform(name: String, action: () -> Boolean): ActionResult {
+    private inline fun perform(name: String, riskContext: String? = null, action: () -> Boolean): ActionResult {
         if (stopped) return ActionResult(false, name, "কাজটি বন্ধ করা হয়েছে।")
+        if (riskContext != null && !AgentActionGuard.mayPerformWithoutConfirmation(riskContext)) {
+            return ActionResult(false, name, "স্ক্রিন বা ইনপুটে সংবেদনশীল কাজের ইঙ্গিত পাওয়া গেছে; নিরাপত্তার জন্য স্বয়ংক্রিয় অ্যাকশন করা হয়নি।")
+        }
         if (!AgentAccessibilityService.isEnabled()) {
             return ActionResult(false, name, "ফোনের Accessibility অনুমতি চালু নেই।")
         }
