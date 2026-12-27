@@ -12,6 +12,13 @@ object ExcelFileEngine {
 
     fun createWorkbook(rows: List<List<String>>, sheetName: String = "Sheet1"): ByteArray {
         require(rows.isNotEmpty()) { "Excel-এ অন্তত একটি row প্রয়োজন।" }
+        val columnCount = rows.maxOfOrNull { it.size } ?: 0
+        require(ExcelInputPolicy.acceptsDimensions(rows.size, columnCount)) {
+            "Excel workbook-এর row/column সীমা অতিক্রম করেছে।"
+        }
+        require(rows.all { row -> row.all(ExcelInputPolicy::acceptsCellText) }) {
+            "Excel cell-এর লেখা ৩২,৭৬৭ অক্ষরের বেশি হতে পারবে না।"
+        }
         val safeName = sheetName.replace(Regex("[\\\\/?*\\[\\]:]"), "_").take(31).ifBlank { "Sheet1" }
         val sheetXml = buildString {
             append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
@@ -53,12 +60,34 @@ object ExcelFileEngine {
     }
 
     fun readWorkbook(bytes: ByteArray): WorkbookData {
+        require(ExcelInputPolicy.acceptsInputSize(bytes.size)) {
+            "XLSX ফাইল খালি অথবা ১০ MB-এর বেশি।"
+        }
         val entries = linkedMapOf<String, String>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             var entry = zip.nextEntry
+            var entryCount = 0
+            var expandedBytes = 0L
             while (entry != null) {
-                if (!entry.isDirectory && (entry.name == "xl/sharedStrings.xml" || entry.name.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml")))) {
-                    entries[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+                entryCount += 1
+                require(ExcelInputPolicy.acceptsEntryCount(entryCount)) {
+                    "XLSX archive-এ অতিরিক্ত entry রয়েছে।"
+                }
+                if (!entry.isDirectory) {
+                    val selected = entry.name == "xl/sharedStrings.xml" ||
+                        entry.name.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml"))
+                    val output = if (selected) ByteArrayOutputStream() else null
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        expandedBytes += count
+                        require(expandedBytes <= ExcelInputPolicy.MAX_EXPANDED_XML_BYTES.toLong()) {
+                            "XLSX archive-এর expanded data ২০ MB-এর বেশি।"
+                        }
+                        output?.write(buffer, 0, count)
+                    }
+                    if (output != null) entries[entry.name] = output.toString(Charsets.UTF_8.name())
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
