@@ -38,4 +38,17 @@ class BrowserUrlResolverTest {
         assertNull(BrowserUrlResolver.resolve("http://[::ffff:192.168.1.10]"))
     }
 
+
+    @Test fun rejectsAmbiguousNumericAndReservedIpv4Targets() {
+        listOf(
+            "http://2130706433",
+            "http://127.1",
+            "http://0177.0.0.1",
+            "http://0x7f000001",
+            "http://192.0.2.10",
+            "http://198.51.100.4",
+            "http://203.0.113.9"
+        ).forEach { assertNull("Expected blocked URL: $it", BrowserUrlResolver.resolve(it)) }
+        assertEquals("https://8.8.8.8", BrowserUrlResolver.resolve("8.8.8.8"))
+    }
 }
