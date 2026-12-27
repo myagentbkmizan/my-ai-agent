@@ -24,7 +24,7 @@ export async function readJsonBody(request, maxBytes) {
       if (done) break;
       total += value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel();
+        try { await reader.cancel(); } catch { /* cancellation is best-effort */ }
         return { ok: false, status: 413, error: "Request body is too large." };
       }
       chunks.push(value);
