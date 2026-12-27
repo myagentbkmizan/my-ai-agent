@@ -224,9 +224,9 @@ private fun AssistantScreen() {
             return
         }
         val basePrompt = if (file != null && file.extractedText.isNotBlank()) {
-            (text.ifBlank { "সংযুক্ত ফাইলটি পড়ে বিশ্লেষণ করো।" } + "\\n\\nসংযুক্ত ফাইল: \${file.name}\\n" + file.extractedText)
+            (text.ifBlank { "সংযুক্ত ফাইলটি পড়ে বিশ্লেষণ করো।" } + "\\n\\nসংযুক্ত ফাইল: " + file.name + "\\n" + file.extractedText)
         } else if (file != null) {
-            text.ifBlank { "সংযুক্ত ফাইলটি বিশ্লেষণ করো: \${file.name}" }
+            text.ifBlank { "সংযুক্ত ফাইলটি বিশ্লেষণ করো: " + file.name }
         } else text
         val savedMemory = memoryContext()
         val prompt = if (savedMemory.isBlank()) basePrompt else
