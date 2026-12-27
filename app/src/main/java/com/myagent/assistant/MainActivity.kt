@@ -265,7 +265,7 @@ private fun AssistantScreen() {
                         } ?: throw IllegalStateException("$name ফাইল খোলা যায়নি।")
                         val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                         val textExt=setOf("txt","md","csv","json","xml","html","htm","kt","java","js","ts","py","css","sql","log","yml","yaml")
-                        val extracted=when { ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000); ext in setOf("docx","xlsx","zip") -> extractZipText(bytes,name); else -> "" }
+                        val extracted=when { ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000); ext == "xlsx" -> ExcelFileEngine.readText(bytes); ext == "pdf" -> PdfFileEngine.extractText(context, bytes); ext in setOf("docx","zip") -> extractZipText(bytes,name); else -> "" }
                         if(ext in setOf("docx","xlsx","zip") && extracted.isBlank()) throw IllegalStateException("$name ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
                         if(extracted.isBlank() && !mime.startsWith("image/") && mime!="application/pdf") throw IllegalStateException("$name ফাইলের ধরন সমর্থিত নয়।")
                         if(mime.startsWith("image/")) {
@@ -542,6 +542,7 @@ private fun AssistantScreen() {
             text.ifBlank { "সংযুক্ত ফাইলটি বিশ্লেষণ করো: " + file.name }
         } else text
         memoryStore.captureExplicitPreference(text)
+        hybridBrain.observeConversation("user", text)
         val savedMemory = memoryContext(basePrompt)
         val prompt = personalBrain.preparePrompt(basePrompt, savedMemory, selectedProvider)
         if (selectedProvider == "local") {
