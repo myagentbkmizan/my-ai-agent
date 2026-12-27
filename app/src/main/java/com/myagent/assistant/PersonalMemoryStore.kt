@@ -99,19 +99,15 @@ class PersonalMemoryStore(private val prefs: SharedPreferences) {
     fun context(query: String = ""): String {
         val facts = readFacts()
         if (facts.length() == 0) return ""
-        val queryTerms = query.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length >= 2 }.toSet()
-        val ranked = (0 until facts.length()).mapNotNull { i ->
+        val entries = (0 until facts.length()).mapNotNull { i ->
             facts.optJSONObject(i)?.let { item ->
                 val value = item.optString("text").takeIf { it.isNotBlank() } ?: return@let null
-                val terms = value.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).toSet()
-                val score = if (queryTerms.isEmpty()) 0 else queryTerms.count { it in terms }
-                Triple(value, score, item.optLong("updatedAt", item.optLong("createdAt")))
+                MemorySearchEntry(value, item.optLong("updatedAt", item.optLong("createdAt")))
             }
         }
-        val selected = if (queryTerms.isEmpty()) ranked.takeLast(8)
-            else ranked.filter { it.second > 0 }.sortedWith(compareByDescending<Triple<String, Int, Long>> { it.second }.thenByDescending { it.third }).take(8)
-        return selected.joinToString("\n") { "• ${it.first}" }.take(4000)
+        return MemorySearchRanker.rank(query, entries, 8)
+            .joinToString("\n") { "• ${it.text}" }
+            .take(4000)
     }
 
     @Synchronized
