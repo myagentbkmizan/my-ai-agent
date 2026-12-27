@@ -530,7 +530,7 @@ private fun AssistantScreen() {
                 Button(onClick = {
                     currentChatId = conversationStore.startNewChat()
                     messages.clear()
-                    messages.add(ChatMessage("নতুন চ্যাট শুরু হয়েছে। কী করতে পারি?", false))
+                    messages.add(ChatMessage("আসসালামু আলাইকুম। আমি মুনতাসীর বলতেছি, আপনাকে কিভাবে সাহায্য করতে পারি?", false))
                     sessions.clear(); sessions.addAll(conversationStore.sessions())
                     scope.launch { drawerState.close() }
                 }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -611,7 +611,7 @@ private fun AssistantScreen() {
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }, false)) }) {
+                FilledTonalButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage(muntasirGreeting("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }), false)) }) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Brain")
                 }
                 FilterChip(selected = imageMode, onClick = { imageMode = !imageMode; if (imageMode) searchMode = false }, label = { Text("ছবি") })
