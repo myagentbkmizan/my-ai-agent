@@ -47,11 +47,11 @@ private data class ChatMessage(val text: String, val fromUser: Boolean)
 private fun AssistantScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("agent", 0) }
-    var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "") ?: "") }
+    var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://my-ai-agent-api.asifkhanmubin70.workers.dev") ?: "https://my-ai-agent-api.asifkhanmubin70.workers.dev") }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Backend URL সেট করে AI চালু করুন।") }
-    val messages = remember { mutableStateListOf(ChatMessage("আসসালামু আলাইকুম! আমি My AI Agent। নিচে আপনার AI সার্ভারের HTTPS URL দিন, তারপর কথা শুরু করুন।", false)) }
+    var status by remember { mutableStateOf("Cloudflare AI backend প্রস্তুত।") }
+    val messages = remember { mutableStateListOf(ChatMessage("আসসালামু আলাইকুম! আমি My AI Agent। Cloudflare AI backend-এ সংযুক্ত হতে প্রস্তুত।", false)) }
     val scope = rememberCoroutineScope()
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
 
