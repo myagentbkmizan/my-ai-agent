@@ -591,6 +591,18 @@ private fun AssistantScreen() {
         }
     }
 
+    fun processTaskPlanCommand(text: String): String? {
+        val prefix = "পরিকল্পনা করো:"
+        if (!text.trim().startsWith(prefix)) return null
+        val plan = AutonomousTaskPlanner.create(text.trim().substringAfter(':'))
+        return buildString {
+            append(if (plan.needsClarification) "কাজের বিস্তারিত প্রয়োজন।" else "প্রস্তাবিত কাজের পরিকল্পনা (এখনো কার্যকর করা হয়নি):")
+            plan.steps.forEachIndexed { index, step ->
+                append("\\n").append(index + 1).append(". ").append(step.instruction)
+            }
+        }
+    }
+
     fun processGmailDraftCommand(text: String): String? {
         val prefix = "ইমেইল ড্রাফট:"
         if (!text.trim().startsWith(prefix, ignoreCase = true)) return null
@@ -762,7 +774,7 @@ private fun AssistantScreen() {
             if (searchIntent) { searchWeb(); return }
         }
         if (file == null) {
-            val specialReply = processAccessibilityCommand(text) ?: processBrowserCommand(text) ?: processGmailDraftCommand(text) ?: processGameAnalysisCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
+            val specialReply = processAccessibilityCommand(text) ?: processTaskPlanCommand(text) ?: processBrowserCommand(text) ?: processGmailDraftCommand(text) ?: processGameAnalysisCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
             if (specialReply != null) { messages.add(ChatMessage(text, true)); messages.add(ChatMessage(muntasirGreeting(specialReply), false)); conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(specialReply)); sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল টুল কাজ সম্পন্ন"; return }
             val appReply = processAppLaunch(text)
             if (appReply != null) {
