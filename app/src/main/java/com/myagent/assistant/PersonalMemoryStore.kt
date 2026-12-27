@@ -108,7 +108,7 @@ class PersonalMemoryStore(private val prefs: SharedPreferences) {
     private fun categorize(text: String): String {
         val s = text.lowercase(Locale.ROOT)
         return when {
-            listOf("পছন্দ", "ভালো লাগে", "prefer", "like").any(s::contains) -> "পছন্দ"
+            listOf("পছন্দ", "ভালো লাগে", "prefer", "like").any { s.contains(it) } -> "পছন্দ"
             listOf("প্রজেক্ট", "অ্যাপ", "কাজ", "project").any(s::contains) -> "প্রজেক্ট"
             listOf("নাম", "আমাকে", "আমি", "my ").any(s::contains) -> "ব্যক্তিগত"
             else -> "অন্যান্য"
