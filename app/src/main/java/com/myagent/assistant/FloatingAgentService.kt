@@ -1,10 +1,12 @@
 package com.myagent.assistant
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.speech.RecognizerIntent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -152,6 +154,10 @@ class FloatingAgentService : Service() {
         }
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
         val close = Button(this).apply { text = "বন্ধ"; setOnClickListener { removePanel() } }
+        val voice = Button(this).apply {
+            text = "🎙 কথা বলুন"
+            setOnClickListener { startVoiceRecognition() }
+        }
         val send = Button(this).apply {
             text = "পাঠান"
             setOnClickListener {
@@ -160,6 +166,7 @@ class FloatingAgentService : Service() {
             }
         }
         actions.addView(close)
+        actions.addView(voice)
         actions.addView(send)
         root.addView(heading)
         root.addView(statusView)
@@ -224,6 +231,36 @@ class FloatingAgentService : Service() {
         return null
     }
 
+    private fun startVoiceRecognition() {
+        try {
+            val resultIntent = Intent(this, FloatingSpeechResultReceiver::class.java)
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            val resultPendingIntent = PendingIntent.getBroadcast(this, 7412, resultIntent, pendingFlags)
+            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "মুনতাসীরকে নির্দেশ বলুন")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT, resultPendingIntent)
+                putExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT_BUNDLE, android.os.Bundle())
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(speechIntent)
+            statusView?.text = "ভয়েস ইনপুট খুলেছে। কথা বলুন…"
+        } catch (error: Exception) {
+            statusView?.text = "ভয়েস ইনপুট চালু করা যায়নি: ${error.message ?: "Speech service পাওয়া যায়নি"}"
+        }
+    }
+
+    private fun acceptVoiceCommand(command: String) {
+        android.os.Handler(mainLooper).post {
+            if (panel == null) togglePanel()
+            statusView?.text = "শোনা হয়েছে: $command"
+            sendCommand(command)
+        }
+    }
+
     private fun sendCommand(command: String) {
         val localReply = handleLocalCommand(command)
         if (localReply != null) {
@@ -280,7 +317,14 @@ class FloatingAgentService : Service() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_VOICE_RESULT) {
+            val spoken = intent.getStringExtra(EXTRA_VOICE_TEXT).orEmpty().trim()
+            if (spoken.isNotBlank()) acceptVoiceCommand(spoken)
+            else statusView?.text = "কোনো ভয়েস নির্দেশ পাওয়া যায়নি। আবার চেষ্টা করুন।"
+        }
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         removePanel()
