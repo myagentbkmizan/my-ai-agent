@@ -77,7 +77,8 @@ class LocalTaskEngine(private val context: Context) {
         val keep = JSONArray()
         for (i in 0 until old.length()) {
             val item = old.optJSONObject(i) ?: continue
-            if (item.optString("id") != id) keep.put(item)\n        }
+            if (item.optString("id") != id) keep.put(item)
+        }
         context.getSharedPreferences("agent", 0).edit().putString(KEY, keep.toString()).apply()
     }
 
