@@ -9,7 +9,7 @@ import java.io.ByteArrayOutputStream
 /** On-device PDF creation uses Android's PDF renderer; text extraction uses PDFBox-Android. */
 object PdfFileEngine {
     fun createPdf(context: Context, text: String, title: String = "Muntasir document"): ByteArray {
-        require(PdfInputPolicy.acceptsDocumentLength(text.length)) {
+        require(text.isNotBlank() && PdfInputPolicy.acceptsDocumentLength(text.length)) {
             "PDF-এর লেখা ১ থেকে ২,০০,০০০ অক্ষরের মধ্যে হতে হবে।"
         }
         val pageWidth = 595
@@ -38,7 +38,7 @@ object PdfFileEngine {
             }
             if (line.isNotEmpty()) lines.add(line.toString())
         }
-        val requiredPages = if (lines.size <= 42) 1 else 1 + (lines.size - 42 + 43) / 44
+        val requiredPages = PdfInputPolicy.requiredPageCount(lines.size)
         require(PdfInputPolicy.acceptsPageCount(requiredPages)) {
             "PDF সর্বোচ্চ ৫০০ পৃষ্ঠা হতে পারবে।"
         }
