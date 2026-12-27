@@ -1,6 +1,7 @@
 package com.myagent.assistant
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,4 +41,27 @@ class DocumentTextIndexTest {
         assertTrue(chunks.joinToString("").contains("😀"))
     }
 
+
+    @Test
+    fun rejectsOversizedDocumentsAndChunkConfiguration() {
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentTextIndex.chunk("x".repeat(DocumentTextPolicy.MAX_DOCUMENT_CHARS + 1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentTextIndex.chunk("x".repeat(300), maxChars = DocumentTextPolicy.MAX_CHUNK_CHARS + 1)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentTextIndex.chunk("x".repeat(300), maxChars = 200, overlap = 200)
+        }
+    }
+
+    @Test
+    fun rejectsExcessiveSearchParameters() {
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentTextIndex.search("document", "x".repeat(DocumentTextPolicy.MAX_QUERY_CHARS + 1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentTextIndex.search("document", "document", maxResults = DocumentTextPolicy.MAX_RESULTS + 1)
+        }
+    }
 }
