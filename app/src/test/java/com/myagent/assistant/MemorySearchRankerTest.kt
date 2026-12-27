@@ -28,4 +28,11 @@ class MemorySearchRankerTest {
         val entries = listOf(MemorySearchEntry("weather today", 1))
         assertEquals(emptyList<MemorySearchEntry>(), MemorySearchRanker.rank("bank", entries, 5))
     }
+
+    @Test fun nonPositiveLimitAlwaysReturnsNoMemories() {
+        val entries = listOf(MemorySearchEntry("Android project", 10))
+        assertEquals(emptyList<MemorySearchEntry>(), MemorySearchRanker.rank("Android", entries, 0))
+        assertEquals(emptyList<MemorySearchEntry>(), MemorySearchRanker.rank("", entries, -1))
+    }
+
 }
