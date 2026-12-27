@@ -36,4 +36,13 @@ class AgentCoordinateCommandParserTest {
         assertNull(AgentCoordinateCommandParser.parseSwipe("swipe 1,2,3"))
         assertNull(AgentCoordinateCommandParser.parseSwipe("swipe 1,2,Infinity,4"))
     }
+
+    @Test
+    fun parsesNegativeAndDecimalCoordinatesWithoutAuthorizingThem() {
+        assertEquals(
+            AgentCoordinateCommandParser.TapCoordinates(-1f, 2.25f),
+            AgentCoordinateCommandParser.parseTap("tap -1,2.25")
+        )
+    }
+
 }
