@@ -66,7 +66,7 @@ class ConversationStore(private val prefs: SharedPreferences) {
     }
 
     @Synchronized
-    fun addMessage(id: String, role: String, text: String) {
+    fun addMessage(id: String, role: String, text: String, imageFileName: String? = null) {
         if (text.isBlank()) return
         val data = readSessions()
         val item = findSessionObject(data, id) ?: return
@@ -74,7 +74,8 @@ class ConversationStore(private val prefs: SharedPreferences) {
         messages.put(JSONObject()
             .put("role", if (role == "user") "user" else "assistant")
             .put("text", text.take(6000))
-            .put("timestamp", System.currentTimeMillis()))
+            .put("timestamp", System.currentTimeMillis())
+            .apply { if (!imageFileName.isNullOrBlank()) put("imageFileName", imageFileName) })
         while (messages.length() > MAX_MESSAGES) messages.remove(0)
         item.put("messages", messages)
         if (item.optString("title") == "নতুন চ্যাট" && role == "user") {
@@ -90,7 +91,7 @@ class ConversationStore(private val prefs: SharedPreferences) {
         return (0 until messages.length()).mapNotNull { i ->
             messages.optJSONObject(i)?.let { message ->
                 val text = message.optString("text")
-                if (text.isBlank()) null else ChatMessage(text, message.optString("role") == "user")
+                if (text.isBlank()) null else ChatMessage(text, message.optString("role") == "user", message.optString("imageFileName").takeIf { it.isNotBlank() })
             }
         }
     }
