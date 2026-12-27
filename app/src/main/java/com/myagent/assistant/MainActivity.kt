@@ -219,6 +219,8 @@ private fun AssistantScreen() {
                     val names = mutableListOf<String>()
                     val textParts = mutableListOf<String>()
                     val storedPaths = mutableListOf<String>()
+                    val modelFiles = JSONArray()
+                    var modelPayloadBytes = 0
                     var hasImage = false
                     for (uri in uris) {
                         val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "attachment"
@@ -236,11 +238,29 @@ private fun AssistantScreen() {
                         val extracted=when { ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000); ext in setOf("docx","xlsx","zip") -> extractZipText(bytes,name); else -> "" }
                         if(ext in setOf("docx","xlsx","zip") && extracted.isBlank()) throw IllegalStateException("$name ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
                         if(extracted.isBlank() && !mime.startsWith("image/") && mime!="application/pdf") throw IllegalStateException("$name ফাইলের ধরন সমর্থিত নয়।")
-                        if(mime.startsWith("image/")) hasImage=true
+                        if(mime.startsWith("image/")) {
+                            hasImage = true
+                            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalStateException("$name ছবি পড়া যায়নি।")
+                            val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height).toFloat())
+                            val scaled = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
+                            val compressed = java.io.ByteArrayOutputStream().use { out ->
+                                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+                                out.toByteArray()
+                            }
+                            if (scaled !== bitmap) scaled.recycle()
+                            bitmap.recycle()
+                            modelPayloadBytes += compressed.size
+                            if (modelPayloadBytes > 7 * 1024 * 1024) throw IllegalStateException("ছবিগুলো ফোনে ১০০ MB পর্যন্ত রাখা যাবে, তবে এক AI অনুরোধে পাঠানোর জন্য ছবির মোট সাইজ ৭ MB-এর মধ্যে রাখুন।")
+                            modelFiles.put(JSONObject().put("mimeType", "image/jpeg").put("data", Base64.encodeToString(compressed, Base64.NO_WRAP)))
+                        } else if (mime == "application/pdf") {
+                            if (bytes.size > 7 * 1024 * 1024) throw IllegalStateException("PDF ফাইলটি ৭ MB-এর বড়। AI বিশ্লেষণের জন্য ছোট PDF দিন।")
+                            modelPayloadBytes += bytes.size
+                            modelFiles.put(JSONObject().put("mimeType", "application/pdf").put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)))
+                        }
                         names.add(name)
                         if(extracted.isNotBlank()) textParts.add("[$name]\n$extracted")
                     }
-                    AgentAttachment(names.joinToString(", "), if(hasImage) "image/*" else "application/octet-stream", storedPaths.joinToString("|"), textParts.joinToString("\n\n"))
+                    AgentAttachment(names.joinToString(", "), "application/json", modelFiles.toString(), textParts.joinToString("\n\n"))
                 }
                 attachment = selected
                 status = "${uris.size}টি ফাইল সংযুক্ত • সর্বোচ্চ ৩০টি • সর্বমোট ১০০ MB"
