@@ -23,3 +23,19 @@ jobs:
           gradle-version: "8.9"
       - name: Compile Kotlin without building an APK
         run: gradle :app:compileDebugKotlin :app:testDebugUnitTest
+      - name: Verify unit test reports
+        if: success()
+        shell: bash
+        run: |
+          report_dir="app/build/test-results/testDebugUnitTest"
+          test -d "$report_dir"
+          report_count="$(find "$report_dir" -maxdepth 1 -name 'TEST-*.xml' | wc -l)"
+          test "$report_count" -gt 0
+          echo "JUnit report files: $report_count"
+      - name: Upload JUnit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-results
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
