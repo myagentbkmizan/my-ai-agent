@@ -91,3 +91,32 @@ test("image endpoint rejects oversized JSON before provider access", async () =>
   const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
   assert.equal(response.status, 413);
 });
+
+
+test("capabilities do not overstate Worker-only Android or local-memory powers", async () => {
+  const response = await worker.fetch(new Request("https://worker.test/capabilities"), {});
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.capabilities.chat, false);
+  assert.equal(body.capabilities.repositoryEditing, false);
+  assert.equal(body.capabilities.androidAppLaunch, false);
+  assert.equal(body.capabilities.universalAndroidControl, false);
+  assert.equal(body.capabilities.localPersonalMemory, false);
+  assert.equal(body.capabilities.explicitPreferenceCapture, false);
+});
+
+test("capabilities reflect configured provider features without claiming device control", async () => {
+  const response = await worker.fetch(new Request("https://worker.test/capabilities"), {
+    GEMINI_API_KEY: "gemini-test",
+    OPENAI_API_KEY: "openai-test",
+    BRAVE_SEARCH_API_KEY: "brave-test"
+  });
+  const body = await response.json();
+  assert.equal(body.capabilities.chat, true);
+  assert.equal(body.capabilities.multiProvider, true);
+  assert.equal(body.capabilities.fileTextAnalysis, true);
+  assert.equal(body.capabilities.webSearch, true);
+  assert.equal(body.capabilities.repositoryEditing, false);
+  assert.equal(body.capabilities.androidAppLaunch, false);
+  assert.equal(body.capabilities.localPersonalMemory, false);
+});
