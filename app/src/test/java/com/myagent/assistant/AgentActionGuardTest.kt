@@ -20,4 +20,11 @@ class AgentActionGuardTest {
     fun blocksCasinoWagerContext() {
         assertFalse(AgentActionGuard.mayPerformWithoutConfirmation("Place bet and spin"))
     }
+
+    @Test
+    fun blocksBlankAndCredentialAbuseContexts() {
+        assertFalse(AgentActionGuard.mayPerformWithoutConfirmation(" "))
+        assertFalse(AgentActionGuard.mayPerformWithoutConfirmation("steal password"))
+    }
+
 }
