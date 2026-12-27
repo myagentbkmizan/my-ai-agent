@@ -93,11 +93,24 @@ private fun AssistantScreen() {
     val scope = rememberCoroutineScope()
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
+    var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
 
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { }
         tts = engine
         onDispose { engine.stop(); engine.shutdown(); tts = null }
+    }
+
+    fun startWakeListening() {
+        val serviceIntent = Intent(context, WakeWordService::class.java)
+        androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+        wakeEnabled = true
+        prefs.edit().putBoolean("wake_enabled", true).apply()
+        status = "“হ্যালো এআই” শোনার সেবা চালু হয়েছে।"
+    }
+    val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startWakeListening()
+        else status = "ওয়েক-ওয়ার্ডের জন্য মাইক্রোফোন অনুমতি প্রয়োজন।"
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -230,6 +243,24 @@ private fun AssistantScreen() {
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("“হ্যালো এআই” ওয়েক-ওয়ার্ড", fontWeight = FontWeight.SemiBold)
+                    Text(if (wakeEnabled) "মাইক্রোফোন শুনছে — নোটিফিকেশন থেকে বন্ধ করা যাবে" else "চালু করলে ব্যাকগ্রাউন্ডেও শোনার চেষ্টা করবে", style = MaterialTheme.typography.labelSmall)
+                }
+                Switch(checked = wakeEnabled, onCheckedChange = { enabled ->
+                    if (enabled) {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startWakeListening()
+                        } else wakePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        context.stopService(Intent(context, WakeWordService::class.java))
+                        wakeEnabled = false
+                        prefs.edit().putBoolean("wake_enabled", false).apply()
+                        status = "ওয়েক-ওয়ার্ড বন্ধ।"
+                    }
+                })
+            }
             OutlinedTextField(
                 value = endpoint, onValueChange = { endpoint = it; prefs.edit().putString("endpoint", it).apply() },
                 label = { Text("AI Backend HTTPS URL") },
@@ -276,6 +307,7 @@ private fun AssistantScreen() {
                 }
             }
             Text("ফাইল: ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল (সর্বোচ্চ ৭ MB)।", style = MaterialTheme.typography.labelSmall)
+            Text("ওয়েক-ওয়ার্ড চালু থাকলে স্থায়ী নোটিফিকেশন দেখা যাবে; বাংলা Speech Recognition প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
             Text("ফোনের অন্য অ্যাপ নিয়ন্ত্রণ এখনো যুক্ত হয়নি; Accessibility অনুমতি ও আলাদা নিরাপদ বাস্তবায়ন প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
         }
     }
