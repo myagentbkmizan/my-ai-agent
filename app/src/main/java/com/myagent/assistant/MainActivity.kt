@@ -172,7 +172,7 @@ private fun AssistantScreen() {
                 val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     ?: throw IllegalStateException("ফাইল পড়া যায়নি")
                 val count = hybridBrain.importJson(raw)
-                status = "Personal Brain-এ $countটি স্মৃতি Import হয়েছে।"
+                status = "Personal Brain-এ ${count}টি স্মৃতি Import হয়েছে।"
             }.onFailure { status = "Import ব্যর্থ: ${it.message}" }
         }
     }
