@@ -1,0 +1,245 @@
+package com.myagent.assistant
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+
+/**
+ * User-started floating command surface. It stays above other apps while this
+ * foreground service is active. Commands are sent to the configured Muntasir backend.
+ */
+class FloatingAgentService : Service() {
+    private lateinit var windowManager: WindowManager
+    private var bubble: View? = null
+    private var panel: View? = null
+    private var statusView: TextView? = null
+    private var inputView: EditText? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        startAgentForeground()
+        if (Settings.canDrawOverlays(this)) {
+            windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+            showBubble()
+        } else {
+            stopSelf()
+        }
+    }
+
+    private fun startAgentForeground() {
+        val manager = getSystemService(NotificationManager::class.java)
+        val channelId = "muntasir_floating_agent"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(channelId, "মুনতাসীর Floating Agent", NotificationManager.IMPORTANCE_LOW))
+        }
+        val notification = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION") Notification.Builder(this)
+        }.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("মুনতাসীর চালু আছে")
+            .setContentText("ভাসমান কমান্ড আইকন সক্রিয়")
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(41, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(41, notification)
+        }
+    }
+
+    private fun showBubble() {
+        if (bubble != null) return
+        val label = TextView(this).apply {
+            text = "মু"
+            textSize = 17f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xFF3157C8.toInt())
+            elevation = dp(8).toFloat()
+            contentDescription = "মুনতাসীর খুলুন"
+        }
+        val params = WindowManager.LayoutParams(
+            dp(54), dp(54),
+            if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(12); y = dp(180)
+        }
+        bubbleParams = params
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        label.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    startX = params.x; startY = params.y; moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downX).toInt()
+                    val dy = (event.rawY - downY).toInt()
+                    if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > dp(6)) moved = true
+                    params.x = (startX + dx).coerceAtLeast(0)
+                    params.y = (startY + dy).coerceAtLeast(0)
+                    runCatching { windowManager.updateViewLayout(label, params) }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) togglePanel()
+                    true
+                }
+                else -> true
+            }
+        }
+        bubble = label
+        runCatching { windowManager.addView(label, params) }.onFailure { bubble = null; stopSelf() }
+    }
+
+    private fun togglePanel() {
+        if (panel != null) {
+            removePanel()
+            return
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setBackgroundColor(0xFFF7F8FC.toInt())
+            elevation = dp(12).toFloat()
+        }
+        val heading = TextView(this).apply {
+            text = "মুনতাসীর • Floating Agent"
+            textSize = 16f
+            setTextColor(0xFF18213A.toInt())
+        }
+        statusView = TextView(this).apply {
+            text = "আসসালামু আলাইকুম। কী করতে বলবেন?"
+            textSize = 12f
+            setTextColor(0xFF38445C.toInt())
+            setPadding(0, dp(7), 0, dp(7))
+        }
+        inputView = EditText(this).apply {
+            hint = "এখানে নির্দেশ লিখুন…"
+            textSize = 14f
+            minLines = 1
+            maxLines = 3
+            setSingleLine(false)
+        }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        val close = Button(this).apply { text = "বন্ধ"; setOnClickListener { removePanel() } }
+        val send = Button(this).apply {
+            text = "পাঠান"
+            setOnClickListener {
+                val command = inputView?.text?.toString()?.trim().orEmpty()
+                if (command.isNotBlank()) sendCommand(command)
+            }
+        }
+        actions.addView(close)
+        actions.addView(send)
+        root.addView(heading)
+        root.addView(statusView)
+        root.addView(inputView)
+        root.addView(actions)
+        val params = WindowManager.LayoutParams(
+            dp(300), WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(110)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        panel = root
+        runCatching { windowManager.addView(root, params) }.onFailure {
+            panel = null
+            statusView?.text = "ভাসমান প্যানেল খোলা যায়নি: ${it.message}"
+        }
+    }
+
+    private fun sendCommand(command: String) {
+        statusView?.text = "নির্দেশ পাঠানো হচ্ছে…"
+        inputView?.isEnabled = false
+        thread(name = "MuntasirFloatingChat") {
+            val result = runCatching {
+                val prefs = getSharedPreferences("agent", MODE_PRIVATE)
+                val endpoint = (prefs.getString("endpoint", "https://my-ai-agent-api.asifkhanmubin70.workers.dev") ?: "").trim().trimEnd('/')
+                require(endpoint.startsWith("https://")) { "Backend HTTPS URL সঠিক নয়।" }
+                val connection = (URL("$endpoint/chat").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 60000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                try {
+                    val body = JSONObject()
+                        .put("message", command)
+                        .put("history", JSONArray())
+                        .put("provider", prefs.getString("ai_provider", "gemini") ?: "gemini")
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        .bufferedReader().use { it.readText() }
+                    val json = JSONObject(response)
+                    if (code !in 200..299) throw IllegalStateException(json.optString("error", "Backend error ($code)"))
+                    json.optString("reply").ifBlank { "AI কোনো উত্তর দেয়নি।" }
+                } finally { connection.disconnect() }
+            }
+            val message = result.fold(
+                onSuccess = { "আসসালামু আলাইকুম।\n$it" },
+                onFailure = { "Backend-এ পাঠানো যায়নি: ${it.message ?: "অজানা সমস্যা"}" }
+            )
+            android.os.Handler(mainLooper).post {
+                statusView?.text = message
+                inputView?.isEnabled = true
+                inputView?.setText("")
+            }
+        }
+    }
+
+    private fun removePanel() {
+        panel?.let { runCatching { windowManager.removeView(it) } }
+        panel = null
+        statusView = null
+        inputView = null
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
+    override fun onDestroy() {
+        removePanel()
+        bubble?.let { runCatching { windowManager.removeView(it) } }
+        bubble = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
