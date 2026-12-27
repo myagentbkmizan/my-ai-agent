@@ -28,4 +28,12 @@ class PdfInputPolicyTest {
         assertTrue(PdfInputPolicy.acceptsPageCount(PdfInputPolicy.MAX_PAGES))
         assertFalse(PdfInputPolicy.acceptsPageCount(PdfInputPolicy.MAX_PAGES + 1))
     }
+
+    @Test fun calculatesPageCountAtLayoutBoundaries() {
+        assertTrue(PdfInputPolicy.requiredPageCount(0) == 1)
+        assertTrue(PdfInputPolicy.requiredPageCount(42) == 1)
+        assertTrue(PdfInputPolicy.requiredPageCount(43) == 2)
+        assertTrue(PdfInputPolicy.requiredPageCount(42 + 499 * 44) == PdfInputPolicy.MAX_PAGES)
+        assertTrue(PdfInputPolicy.requiredPageCount(43 + 499 * 44) == PdfInputPolicy.MAX_PAGES + 1)
+    }
 }
