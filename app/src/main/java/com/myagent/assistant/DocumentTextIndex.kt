@@ -1,0 +1,48 @@
+package com.myagent.assistant
+
+import java.util.Locale
+
+data class DocumentChunk(val index: Int, val text: String, val score: Int = 0)
+
+/** Bounded chunking and keyword retrieval for long extracted documents. */
+object DocumentTextIndex {
+    fun chunk(text: String, maxChars: Int = 3000, overlap: Int = 250): List<DocumentChunk> {
+        require(maxChars >= 200) { "maxChars must be at least 200" }
+        require(overlap in 0 until maxChars) { "overlap must be smaller than maxChars" }
+        val clean = text.replace("\r\n", "\n").trim()
+        if (clean.isBlank()) return emptyList()
+        val chunks = mutableListOf<DocumentChunk>()
+        var start = 0
+        while (start < clean.length) {
+            var end = minOf(start + maxChars, clean.length)
+            if (end < clean.length) {
+                val boundary = clean.lastIndexOf('\n', end).takeIf { it >= start + maxChars / 2 }
+                    ?: clean.lastIndexOf(' ', end).takeIf { it >= start + maxChars / 2 }
+                if (boundary != null) end = boundary
+            }
+            if (end <= start) end = minOf(start + maxChars, clean.length)
+            if (end < clean.length && end > 0 && Character.isHighSurrogate(clean[end - 1]) &&
+                Character.isLowSurrogate(clean[end])) end--
+            val part = clean.substring(start, end).trim()
+            if (part.isNotBlank()) chunks += DocumentChunk(chunks.size, part)
+            if (end >= clean.length) break
+            start = (end - overlap).coerceAtLeast(start + 1)
+        }
+        return chunks
+    }
+
+    fun search(text: String, query: String, maxResults: Int = 4, maxChars: Int = 3000): List<DocumentChunk> {
+        val terms = tokens(query)
+        if (terms.isEmpty() || maxResults <= 0) return emptyList()
+        return chunk(text, maxChars).map { chunk ->
+            val contentTerms = tokens(chunk.text)
+            chunk.copy(score = terms.count { term -> contentTerms.any { it == term || it.startsWith(term) } })
+        }.filter { it.score > 0 }
+            .sortedWith(compareByDescending<DocumentChunk> { it.score }.thenBy { it.index })
+            .take(maxResults)
+    }
+
+    private fun tokens(value: String): Set<String> =
+        value.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 2 }.toSet()
+}
