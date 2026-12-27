@@ -10,6 +10,7 @@ internal object AgentSafetyPolicy {
             "চুরি কর", "নিরাপত্তা এড়িয়ে", "পাসওয়ার্ড চুরি")
         if (blocked.any(value::contains)) return Risk.BLOCKED
         val sensitive = listOf("payment", "send money", "deposit", "withdraw", "purchase", "buy",
+            "spin", "bet", "wager", "cashier", "স্পিন", "বাজি", "বেট", "ক্যাশিয়ার",
             "delete", "remove account", "পেমেন্ট", "টাকা পাঠাও", "ডিপোজিট", "উত্তোলন", "কিনে দাও", "মুছে ফেল")
         return if (sensitive.any(value::contains)) Risk.SENSITIVE else Risk.LOW
     }
