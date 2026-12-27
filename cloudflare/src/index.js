@@ -95,18 +95,33 @@ export default {
         usedModel = model;
         const attempts = model === MODEL ? 2 : 1;
         for (let attempt = 0; attempt < attempts; attempt++) {
-          response = await fetch(
-            "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "x-goog-api-key": env.GEMINI_API_KEY
-              },
-              body: payload
+          try {
+            response = await fetch(
+              "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": env.GEMINI_API_KEY
+                },
+                body: payload,
+                signal: AbortSignal.timeout(25000)
+              }
+            );
+            result = await response.json().catch(() => ({}));
+          } catch (requestError) {
+            console.error("Gemini request timed out or failed", model, String(requestError));
+            if (model === MODEL) {
+              response = { ok: false, status: 504 };
+              result = { error: { message: "Primary Gemini model timed out after 25 seconds." } };
+              break;
             }
-          );
-          result = await response.json().catch(() => ({}));
+            return json({
+              error: "Gemini উত্তর দিতে বেশি সময় নিচ্ছে। কিছুক্ষণ পর আবার চেষ্টা করুন।",
+              providerStatus: 504,
+              model
+            }, 504, origin);
+          }
           if (response.ok) break;
           if (attempt < attempts - 1 && (response.status === 429 || response.status === 503)) {
             await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
