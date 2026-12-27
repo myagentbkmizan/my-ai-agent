@@ -60,16 +60,29 @@ export default {
       AGENTS[agent] +
       " Be honest about limitations. Ask confirmation before consequential actions. Do not facilitate gambling, betting, or real-money game automation.";
     try {
-      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: instructions }] },
-          contents: [{ role: "user", parts: [{ text: message }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
-        })
+      const payload = JSON.stringify({
+        system_instruction: { parts: [{ text: instructions }] },
+        contents: [{ role: "user", parts: [{ text: message }] }],
+        generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
       });
-      const result = await response.json();
+      // Retry transient 503 overloads, then try the lighter supported model once.
+      const models = [MODEL, "gemini-3.5-flash-lite"];
+      let response, result, usedModel = MODEL;
+      for (const model of models) {
+        usedModel = model;
+        const attempts = model === MODEL ? 3 : 1;
+        for (let attempt = 0; attempt < attempts; attempt++) {
+          response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+            body: payload
+          });
+          result = await response.json().catch(() => ({}));
+          if (response.ok || response.status !== 503) break;
+          if (attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
+        }
+        if (response.ok || response.status !== 503) break;
+      }
       if (!response.ok) {
         const providerMessage = String(result?.error?.message || "No details returned by Gemini").slice(0, 350);
         console.error("Gemini API error", response.status, JSON.stringify(result).slice(0, 1200));
@@ -78,12 +91,12 @@ export default {
         else if (response.status === 401 || response.status === 403) hint = "Gemini API key is invalid, restricted, or does not have API access (HTTP " + response.status + ").";
         else if (response.status === 404) hint = "Gemini model or API endpoint was not found (HTTP 404).";
         else if (response.status === 429) hint = "Gemini API quota or rate limit exceeded (HTTP 429).";
-        else if (response.status >= 500) hint = "Google Gemini service is temporarily unavailable (HTTP " + response.status + ").";
-        return json({ error: hint, providerStatus: response.status, providerMessage }, 502, origin);
+        else if (response.status >= 500) hint = "Google Gemini is temporarily overloaded; retry and fallback model also failed (HTTP " + response.status + ").";
+        return json({ error: hint, providerStatus: response.status, providerMessage, model: usedModel }, 502, origin);
       }
       const reply = result?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
       if (!reply) return json({ error: "AI কোনো উত্তর দেয়নি।" }, 502, origin);
-      return json({ reply, agent }, 200, origin);
+      return json({ reply, agent, model: usedModel }, 200, origin);
     } catch (error) {
       console.error("Worker error", error);
       return json({ error: "AI অনুরোধ সম্পন্ন হয়নি।" }, 500, origin);
