@@ -75,6 +75,7 @@ class AgentAccessibilityService : AccessibilityService() {
                         }
                     }
                 )
+                true
             } catch (error: Exception) {
                 callback(null, "স্ক্রিনশট শুরু করা যায়নি: ${error.message ?: "অজানা ত্রুটি"}")
                 false
