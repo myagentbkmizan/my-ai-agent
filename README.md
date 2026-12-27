@@ -1,28 +1,28 @@
 # My AI Agent
 
-Bengali-first Android assistant built with Kotlin and Jetpack Compose.
+Bengali-first Android assistant with a Cloudflare Worker + Gemini backend.
 
-## Included
-- Android chat interface in Bengali.
-- Voice input using Android speech recognition (microphone permission is requested).
-- Text-to-speech response playback.
-- HTTPS connection from Android app to the Node.js AI backend.
-- Backend chat endpoint using the OpenAI Responses API.
-- Server-side API key configuration example.
-- Agent architecture and safety roadmap in `docs/AGENT_ROADMAP.md`.
+## Existing Cloudflare backend
+- Worker: `my-ai-agent-api`
+- URL: `https://my-ai-agent-api.asifkhanmubin70.workers.dev`
+- Secret required in Worker settings: `GEMINI_API_KEY`
+- Endpoints: `GET /health`, `GET /agents`, `POST /chat`
 
-## Run the backend
-1. Use Node.js 20+.
-2. In `backend/`, run `npm install`.
-3. Configure `OPENAI_API_KEY` in your hosting provider's server environment.
-4. Run `npm start`.
-5. Deploy with HTTPS and test `/health` and `/chat`.
+## Deploy Worker from this repository
+1. Open the existing Worker in Cloudflare Dashboard.
+2. Open **Edit code**.
+3. Replace the Worker source with `cloudflare/src/index.js`.
+4. Click **Deploy**.
+5. In Worker **Settings → Variables and Secrets**, verify the secret `GEMINI_API_KEY` exists. Do not paste it into GitHub or Android.
+6. Test `https://my-ai-agent-api.asifkhanmubin70.workers.dev/health`. It should return `ok: true` and `aiConfigured: true`.
 
-## Run Android
-Open the repository in Android Studio with JDK 17, sync Gradle, and build the app. In the app, enter your deployed backend HTTPS URL.
+The existing secret is not modified by deploying code. If it is missing, add it as a Secret in Cloudflare.
 
-## Not yet implemented
-Universal cross-app control, Accessibility service, browser automation, background task execution, and specialized agent tools are not implemented. The roadmap describes planned modules, not working features.
+## Android app
+Open in Android Studio with JDK 17, sync Gradle, and build. The app connects to the Worker URL over HTTPS. Voice input uses Android speech recognition; spoken answers use Android TextToSpeech.
 
-## Safety
-The user must opt in to Android Accessibility permissions. Ask for confirmation before consequential actions. Do not automate gambling, betting, or real-money gameplay. Keep API keys server-side.
+## Agent roles
+Coordinator, Phone Assistant, Browser, Voice, and Workflow roles are routed by the Worker. The Android Accessibility service is a separate opt-in capability; browser live automation requires a connected browser tool.
+
+## Limits and safety
+The phone agent does not provide unrestricted device control. Cross-app actions require explicit Accessibility permission and user confirmation. Do not automate gambling, betting, or real-money gameplay. Keep provider keys in Cloudflare secrets.
