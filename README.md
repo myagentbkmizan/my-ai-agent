@@ -1,21 +1,15 @@
 # My AI Agent
 
-A Bengali-first Android assistant project.
+Bengali-first Android assistant starter using Kotlin and Jetpack Compose.
 
-## Starter features
-- Native Android app scaffold (Kotlin + Jetpack Compose)
-- Bengali-first assistant screen
-- Microphone permission declared for future speech input
-- No API keys or passwords stored in the project
+## Current status
+This is a starter scaffold only. It has no connected AI model/backend, speech input, autonomous execution, or Accessibility control yet.
 
 ## Build
-Open in Android Studio, sync Gradle, and build with JDK 17.
+Open in Android Studio with JDK 17, sync Gradle, and build.
 
 ## Roadmap
-1. Chat UI and local conversation state
-2. Speech-to-text and text-to-speech
-3. Secure AI backend integration
-4. User-approved Android Accessibility actions
-5. App-specific workflows and testing
-
-Accessibility control will require the user to enable the service in Android Settings and approve actions. Sensitive actions should require confirmation.
+- Bengali voice input and speech output
+- Secure AI backend (keep API keys server-side)
+- Opt-in Android Accessibility service for permitted actions
+- Confirmations for sensitive actions
