@@ -1,4 +1,5 @@
 import { buildPlan, localReply } from "./brain.js";
+import { listProviders, generateWithProvider } from "./providers.js";
 // Cloudflare Workers entry point for My AI Agent API.
 const MODEL = "gemini-3.8-flash";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
@@ -9,7 +10,9 @@ const AGENTS = {
   voice: "You are the Voice Agent. Write natural, concise Bengali-friendly responses suitable for speech.",
   workflow: "You are the Workflow Agent. Break tasks into safe steps. Ask for confirmation before consequential actions.",
   file: "You are the File Agent. Analyze user-provided files carefully and explain limitations.",
-  developer: "You are the Developer Agent. Help inspect code, plan safe changes, and never claim changes were deployed unless verified."
+  developer: "You are the Coding Agent. Think like a senior software engineer. Explain assumptions, produce complete runnable code when asked, diagnose errors systematically, consider security and tests, and never claim repository edits or deployment unless verified.",
+  image: "You are the Image Design Agent. Help develop detailed visual concepts and image prompts. Be clear that actual image rendering requires a configured image-generation provider.",
+  research: "You are the Research Agent. Separate verified facts from assumptions, cite sources only when actual sources are supplied, and never claim live web access without a connected search tool."
 };
 function chooseAgent(message) {
   const s = message.toLowerCase();
@@ -35,6 +38,8 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "hybrid", brain: "my-ai-hybrid-v1", languageModel: env.GEMINI_API_KEY ? "gemini-optional" : "local-only", model: MODEL, fallbackModel: FALLBACK_MODEL, aiConfigured: Boolean(env.GEMINI_API_KEY) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/agents") return json({ brain: "my-ai-hybrid-v1", agents: Object.keys(AGENTS) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/models") return json({ defaultProvider: "gemini", providers: listProviders(env) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/capabilities") return json({ agents: Object.keys(AGENTS), capabilities: { chat: true, multiProvider: true, fileTextAnalysis: true, imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY), imageGeneration: false, webSearch: false, androidControl: false, scheduledAutomation: false, localPersonalMemory: true }, providers: listProviders(env) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/brain") return json({ name: "My AI Hybrid Brain", version: 1, modules: ["intent-analysis", "task-planner", "agent-router", "local-fallback"], languageModelOptional: true }, 200, origin);
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "Not found" }, 404, origin);
     let body;
@@ -65,6 +70,17 @@ export default {
         contents.push({ role: "user", parts: latestParts });
       } else {
         contents[contents.length - 1].parts = latestParts;
+      }
+      const selectedProvider = String(body?.provider || "gemini").toLowerCase();
+      if (selectedProvider !== "gemini") {
+        if (!["openai", "deepseek", "groq", "openrouter", "anthropic"].includes(selectedProvider)) return json({ error: "Unsupported AI provider: " + selectedProvider }, 400, origin);
+        if (attachment && typeof attachment.data === "string" && attachment.data.length > 0) return json({ error: "ছবি/PDF ইনপুটের জন্য আপাতত Gemini Provider নির্বাচন করুন।" }, 415, origin);
+        try {
+          const routed = await generateWithProvider(selectedProvider, env, instructions, history, message);
+          return json({ reply: routed.reply, agent, model: routed.model, provider: routed.provider, plan, brain: "my-ai-hybrid-v1", mode: "multi-provider" }, 200, origin);
+        } catch (providerError) {
+          return json({ error: String(providerError.message || "AI provider request failed").slice(0, 500), provider: selectedProvider }, 502, origin);
+        }
       }
       const payload = JSON.stringify({
         system_instruction: { parts: [{ text: instructions }] },
