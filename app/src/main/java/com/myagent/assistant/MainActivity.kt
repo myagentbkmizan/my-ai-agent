@@ -61,6 +61,25 @@ data class ChatMessage(val text: String, val fromUser: Boolean, val imageFileNam
 private fun muntasirGreeting(text: String): String = if (text.startsWith("আসসালামু আলাইকুম")) text else "আসসালামু আলাইকুম। $text"
 private data class AgentAttachment(val name: String, val mime: String, val data: String, val extractedText: String)
 
+private fun compressImageForAi(bytes: ByteArray): ByteArray {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > 2560 || bounds.outHeight / sample > 2560) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        ?: throw IllegalStateException("ছবিটি ডিকোড করা যায়নি।")
+    val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height).toFloat())
+    val scaled = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
+    val compressed = java.io.ByteArrayOutputStream().use { out ->
+        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+        out.toByteArray()
+    }
+    if (scaled !== bitmap) scaled.recycle()
+    bitmap.recycle()
+    return compressed
+}
+
 private fun xmlText(xml: String): String = xml
     .replace(Regex("<(w:)?(p|row|si|t|v|c|sheetData|tr|td)[^>]*>", RegexOption.IGNORE_CASE), " ")
     .replace(Regex("<[^>]+>"), " ")
@@ -218,7 +237,6 @@ private fun AssistantScreen() {
                     var totalBytes = 0L
                     val names = mutableListOf<String>()
                     val textParts = mutableListOf<String>()
-                    val storedPaths = mutableListOf<String>()
                     val modelFiles = JSONArray()
                     var modelPayloadBytes = 0
                     var hasImage = false
@@ -230,9 +248,6 @@ private fun AssistantScreen() {
                             while (true) { val n=input.read(buffer); if(n<0) break; totalBytes+=n; if(totalBytes>100L*1024L*1024L) throw IllegalStateException("সব ফাইল মিলিয়ে ১০০ MB সীমা অতিক্রম করেছে।"); out.write(buffer,0,n) }
                             out.toByteArray()
                         } ?: throw IllegalStateException("$name ফাইল খোলা যায়নি।")
-                        val cachedFile = File(context.cacheDir, "muntasir_upload_${System.nanoTime()}_${names.size}")
-                        cachedFile.writeBytes(bytes)
-                        storedPaths.add(cachedFile.absolutePath)
                         val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                         val textExt=setOf("txt","md","csv","json","xml","html","htm","kt","java","js","ts","py","css","sql","log","yml","yaml")
                         val extracted=when { ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000); ext in setOf("docx","xlsx","zip") -> extractZipText(bytes,name); else -> "" }
@@ -240,15 +255,7 @@ private fun AssistantScreen() {
                         if(extracted.isBlank() && !mime.startsWith("image/") && mime!="application/pdf") throw IllegalStateException("$name ফাইলের ধরন সমর্থিত নয়।")
                         if(mime.startsWith("image/")) {
                             hasImage = true
-                            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalStateException("$name ছবি পড়া যায়নি।")
-                            val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height).toFloat())
-                            val scaled = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
-                            val compressed = java.io.ByteArrayOutputStream().use { out ->
-                                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
-                                out.toByteArray()
-                            }
-                            if (scaled !== bitmap) scaled.recycle()
-                            bitmap.recycle()
+                            val compressed = compressImageForAi(bytes)
                             modelPayloadBytes += compressed.size
                             if (modelPayloadBytes > 7 * 1024 * 1024) throw IllegalStateException("ছবিগুলো ফোনে ১০০ MB পর্যন্ত রাখা যাবে, তবে এক AI অনুরোধে পাঠানোর জন্য ছবির মোট সাইজ ৭ MB-এর মধ্যে রাখুন।")
                             modelFiles.put(JSONObject().put("mimeType", "image/jpeg").put("data", Base64.encodeToString(compressed, Base64.NO_WRAP)))
