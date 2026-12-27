@@ -11,7 +11,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
 }
-dependencies {
+dependencies {\n    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.0")
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
