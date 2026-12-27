@@ -147,6 +147,36 @@ private fun AssistantScreen() {
         prefs.edit().putBoolean("wake_enabled", true).apply()
         status = "“হ্যালো এআই” শোনার সেবা চালু হয়েছে।"
     }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            projectFolderUri = uri.toString()
+            prefs.edit().putString("project_folder_uri", uri.toString()).apply()
+            status = "কোড Workspace ফোল্ডার নির্বাচন হয়েছে।"
+        }
+    }
+    val brainExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }
+                    ?: throw IllegalStateException("ফাইল লেখা যায়নি")
+                status = "Personal Brain Export সম্পন্ন হয়েছে।"
+            }.onFailure { status = "Export ব্যর্থ: ${it.message}" }
+        }
+    }
+    val brainImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("ফাইল পড়া যায়নি")
+                val count = hybridBrain.importJson(raw)
+                status = "Personal Brain-এ $countটি স্মৃতি Import হয়েছে।"
+            }.onFailure { status = "Import ব্যর্থ: ${it.message}" }
+        }
+    }
+
     val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startWakeListening()
         else status = "ওয়েক-ওয়ার্ডের জন্য মাইক্রোফোন অনুমতি প্রয়োজন।"
