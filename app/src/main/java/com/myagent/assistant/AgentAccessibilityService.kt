@@ -101,22 +101,44 @@ class AgentAccessibilityService : AccessibilityService() {
             val root = service.rootInActiveWindow ?: return false
             val needle = target.trim().lowercase(java.util.Locale.ROOT)
             if (needle.isBlank()) return false
-            fun click(node: AccessibilityNodeInfo?): Boolean {
-                if (node == null) return false
-                val label = listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").lowercase(java.util.Locale.ROOT)
-                if (label.contains(needle) && node.isVisibleToUser && node.isEnabled) {
-                    var candidate: AccessibilityNodeInfo? = node
-                    while (candidate != null) {
-                        if (candidate.isClickable && candidate.isEnabled && candidate.isVisibleToUser) {
-                            return candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+
+            fun clickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+                var candidate: AccessibilityNodeInfo? = node
+                while (candidate != null) {
+                    if (candidate.isClickable && candidate.isEnabled && candidate.isVisibleToUser) return candidate
+                    candidate = candidate.parent
+                }
+                return null
+            }
+
+            fun collect(node: AccessibilityNodeInfo?, exactOnly: Boolean, output: MutableMap<String, AccessibilityNodeInfo>) {
+                if (node == null) return
+                if (node.isVisibleToUser && node.isEnabled) {
+                    val label = listOf(node.text, node.contentDescription)
+                        .filterNotNull().joinToString(" ").trim().lowercase(java.util.Locale.ROOT)
+                    val matches = if (exactOnly) label == needle else label.contains(needle)
+                    if (matches) {
+                        val clickable = clickableAncestor(node)
+                        if (clickable != null) {
+                            val bounds = android.graphics.Rect()
+                            clickable.getBoundsInScreen(bounds)
+                            val key = "${clickable.className}|${clickable.viewIdResourceName}|${bounds.flattenToString()}"
+                            output.putIfAbsent(key, clickable)
                         }
-                        candidate = candidate.parent
                     }
                 }
-                for (i in 0 until node.childCount) if (click(node.getChild(i))) return true
-                return false
+                for (i in 0 until node.childCount) collect(node.getChild(i), exactOnly, output)
             }
-            return click(root)
+
+            // Prefer a unique exact label. If none exists, allow a unique partial
+            // match. Ambiguous matches are refused rather than clicking the first.
+            val exactMatches = linkedMapOf<String, AccessibilityNodeInfo>()
+            collect(root, true, exactMatches)
+            val candidates = if (exactMatches.isNotEmpty()) exactMatches else linkedMapOf<String, AccessibilityNodeInfo>().also {
+                collect(root, false, it)
+            }
+            if (candidates.size != 1) return false
+            return candidates.values.first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
 
         fun scrollActiveWindow(forward: Boolean = true): Boolean {
