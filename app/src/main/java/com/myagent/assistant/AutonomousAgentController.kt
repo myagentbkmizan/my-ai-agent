@@ -72,6 +72,14 @@ class AutonomousAgentController {
         AgentAccessibilityService.goBack()
     }
 
+    fun goHome(): ActionResult = perform("home") {
+        AgentAccessibilityService.goHome()
+    }
+
+    fun openRecents(): ActionResult = perform("recents") {
+        AgentAccessibilityService.openRecents()
+    }
+
     private inline fun perform(name: String, action: () -> Boolean): ActionResult {
         if (stopped) return ActionResult(false, name, "কাজটি বন্ধ করা হয়েছে।")
         if (!AgentAccessibilityService.isEnabled()) {
