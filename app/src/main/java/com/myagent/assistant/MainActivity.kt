@@ -244,7 +244,7 @@ private fun AssistantScreen() {
             context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 ?: throw IllegalStateException("Excel ফাইল লেখা যায়নি।")
             status = "বাস্তব XLSX ফাইল তৈরি ও সংরক্ষণ হয়েছে।"
-        }.onFailure { status = "Excel সংরক্ষণ ব্যর্থ: \${it.message}" }
+        }.onFailure { status = "Excel সংরক্ষণ ব্যর্থ: ${it.message}" }
         generatedFileBytes = null
     }
     val pdfExportLauncher = rememberLauncherForActivityResult(
@@ -255,7 +255,7 @@ private fun AssistantScreen() {
             context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 ?: throw IllegalStateException("PDF ফাইল লেখা যায়নি।")
             status = "বাস্তব PDF ফাইল তৈরি ও সংরক্ষণ হয়েছে।"
-        }.onFailure { status = "PDF সংরক্ষণ ব্যর্থ: \${it.message}" }
+        }.onFailure { status = "PDF সংরক্ষণ ব্যর্থ: ${it.message}" }
         generatedFileBytes = null
     }
 
@@ -335,13 +335,13 @@ private fun AssistantScreen() {
                 line.split("|").map { it.trim() }
             }
             generatedFileBytes = ExcelFileEngine.createWorkbook(rows)
-            excelExportLauncher.launch("Muntasir_\${System.currentTimeMillis()}.xlsx")
+            excelExportLauncher.launch("Muntasir_${System.currentTimeMillis()}.xlsx")
             return "Excel Workbook তৈরি হয়েছে। এখন ফাইল সংরক্ষণের জায়গা নির্বাচন করুন। প্রতিটি Row নতুন লাইনে এবং Column | চিহ্ন দিয়ে আলাদা করুন।"
         }
         val pdf = Regex("^(?:পিডিএফ|pdf) তৈরি করো?\\s*[:：]\\s*([\\s\\S]+)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
         if (pdf != null) {
             generatedFileBytes = PdfFileEngine.createPdf(context, pdf.groupValues[1], "মুনতাসীরের PDF")
-            pdfExportLauncher.launch("Muntasir_\${System.currentTimeMillis()}.pdf")
+            pdfExportLauncher.launch("Muntasir_${System.currentTimeMillis()}.pdf")
             return "PDF তৈরি হয়েছে। এখন ফাইল সংরক্ষণের জায়গা নির্বাচন করুন।"
         }
         return null
