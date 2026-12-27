@@ -6,6 +6,24 @@ import java.util.Locale
 
 /** Deterministic offline conversation fallback. It does not emulate a large language model. */
 object OfflineConversationEngine {
+    fun analyzeFile(name: String, extractedText: String, question: String): String {
+        if (extractedText.isBlank()) return "ফাইলটি লোকালি পড়ার মতো টেক্সট দেয়নি। ছবি/PDF বুঝতে on-device OCR বা Vision মডেল প্রয়োজন; কোনো API ব্যবহার করা হবে না।"
+        val lines = extractedText.lines()
+        val terms = question.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }
+        val matches = if (terms.isEmpty()) emptyList() else lines.filter { line -> terms.any { line.lowercase(Locale.ROOT).contains(it) } }.take(12)
+        val extension = name.substringAfterLast(".", "").lowercase(Locale.ROOT)
+        val kind = when (extension) {
+            "kt", "java", "js", "ts", "py" -> "কোড ফাইল"
+            "csv", "xlsx" -> "ডেটা ফাইল"
+            "json", "xml", "yml", "yaml" -> "স্ট্রাকচার্ড ডেটা"
+            else -> "টেক্সট ডকুমেন্ট"
+        }
+        val summary = "$kind: $name\nঅক্ষর: ${extractedText.length} • লাইন: ${lines.size}\n"
+        return summary + if (matches.isEmpty()) "প্রশ্নের সঙ্গে মেলা লাইন পাওয়া যায়নি।\nপ্রথম অংশ:\n" + extractedText.take(3500)
+        else "মিল পাওয়া লাইন:\n" + matches.joinToString("\n").take(5000)
+    }
+
+
     fun reply(message: String, memories: String = ""): String {
         val text = message.trim()
         val lower = text.lowercase(Locale.ROOT)
