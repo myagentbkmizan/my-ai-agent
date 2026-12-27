@@ -537,9 +537,8 @@ private fun AssistantScreen() {
                 }
                 OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (AgentAccessibilityService.isEnabled()) "ফোন নিয়ন্ত্রণ চালু" else "Accessibility সেটিংস খুলুন") }
                 OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (projectFolderUri == null) "কোড ফোল্ডার নির্বাচন" else "কোড Workspace পরিবর্তন") }
-                OutlinedButton(onClick = { val template = DesignStudioEngine.templates().first(); val json = DesignStudioEngine.toJson(template); val filename = "design_${template.id}_${System.currentTimeMillis()}.json"; context.openFileOutput(filename, android.content.Context.MODE_PRIVATE).use { it.write(json.toByteArray(Charsets.UTF_8)) }; messages.add(ChatMessage("Design Studio ডকুমেন্ট তৈরি: $filename\\n$json", false)); conversationStore.addMessage(currentChatId, "assistant", "Design Studio ডকুমেন্ট তৈরি: $filename"); status = "Design template saved" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Design Studio টেমপ্লেট তৈরি") }
+                OutlinedButton(onClick = { val names = DesignStudioEngine.templates().map { template -> val json = DesignStudioEngine.toJson(template); val filename = "design_${template.id}_${System.currentTimeMillis()}.json"; context.openFileOutput(filename, android.content.Context.MODE_PRIVATE).use { it.write(json.toByteArray(Charsets.UTF_8)) }; filename }; val result = "তিনটি editable Design Studio JSON template তৈরি হয়েছে:\\n" + names.joinToString("\\n"); messages.add(ChatMessage(result, false)); conversationStore.addMessage(currentChatId, "assistant", result); status = "৩টি Design template saved" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("৩টি Design Studio টেমপ্লেট তৈরি") }
                 Text("সাম্প্রতিক চ্যাট", modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
-, modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
                 sessions.forEach { session ->
                     NavigationDrawerItem(
                         label = { Text(session.title, maxLines = 1) },
@@ -558,6 +557,7 @@ private fun AssistantScreen() {
                 }
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
+                OutlinedButton(onClick = { val filename = "my_ai_brain_export_${System.currentTimeMillis()}.json"; context.openFileOutput(filename, android.content.Context.MODE_PRIVATE).use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Brain export তৈরি হয়েছে: $filename"; messages.add(ChatMessage("Personal Brain export app storage-এ তৈরি হয়েছে: $filename", false)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Export") }
                 Text("এজেন্ট টুলস", modifier = Modifier.padding(18.dp), style = MaterialTheme.typography.titleSmall)
                 AgentCapabilityRegistry.all.forEach { capability ->
                     ListItem(headlineContent = { Text(capability.title) }, supportingContent = { Text(capability.note) }, leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) })
