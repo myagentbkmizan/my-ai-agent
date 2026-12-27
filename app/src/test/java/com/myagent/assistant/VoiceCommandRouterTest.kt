@@ -31,4 +31,16 @@ class VoiceCommandRouterTest {
         assertEquals("এই ওয়েবসাইটটি খুলে দাও।", VoiceCommandRouter.normalize(spoken))
     }
 
+
+    @Test fun normalizesBengaliTapAndSwipeCoordinates() {
+        assertEquals("ট্যাপ: 300,700", VoiceCommandRouter.normalize("ট্যাপ করো 300,700"))
+        assertEquals("ট্যাপ: 300.5,700", VoiceCommandRouter.normalize("tap 300.5,700"))
+        assertEquals("সোয়াইপ: 300,900,300,300", VoiceCommandRouter.normalize("সোয়াইপ করো 300,900,300,300"))
+    }
+
+    @Test fun normalizesScrollAndScreenObservationAliases() {
+        assertEquals("নিচে স্ক্রল করো", VoiceCommandRouter.normalize("Scroll down"))
+        assertEquals("উপরে স্ক্রল করো", VoiceCommandRouter.normalize("উপরে স্ক্রল"))
+        assertEquals("স্ক্রিন পড়ো", VoiceCommandRouter.normalize("স্ক্রিনে কী আছে"))
+    }
 }
