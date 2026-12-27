@@ -91,11 +91,13 @@ class AgentAccessibilityService : AccessibilityService() {
         }
 
         fun activeScreenText(maxChars: Int = 5000): String {
+            val limit = ScreenObservationPolicy.textLimit(maxChars)
+            if (limit == 0) return ""
             val service = active ?: return ""
             val root = service.rootInActiveWindow ?: return ""
             val output = StringBuilder()
             fun visit(node: AccessibilityNodeInfo?, depth: Int, path: String) {
-                if (node == null || depth > 12 || output.length >= maxChars) return
+                if (node == null || depth > 12 || output.length >= limit) return
                 val label = when {
                     node.isPassword -> ""
                     node.isEditable -> listOf(node.hintText, node.contentDescription).filterNotNull().joinToString(" ").trim()
@@ -105,16 +107,18 @@ class AgentAccessibilityService : AccessibilityService() {
                 for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1, "$path.$i")
             }
             visit(root, 0, "0")
-            return output.toString().take(maxChars)
+            return output.toString().take(limit)
         }
 
         /** Captures a bounded, structured view of the active UI on explicit request. */
         fun captureStructuredSnapshot(maxItems: Int = 200): ScreenSnapshot {
+            val limit = ScreenObservationPolicy.snapshotLimit(maxItems)
             val service = active ?: return ScreenSnapshot("", emptyList(), System.currentTimeMillis())
             val root = service.rootInActiveWindow ?: return ScreenSnapshot("", emptyList(), System.currentTimeMillis())
+            if (limit == 0) return ScreenSnapshot(root.packageName?.toString().orEmpty(), emptyList(), System.currentTimeMillis())
             val elements = mutableListOf<ScreenElement>()
             fun visit(node: AccessibilityNodeInfo?, depth: Int, path: String) {
-                if (node == null || depth > 16 || elements.size >= maxItems) return
+                if (node == null || depth > 16 || elements.size >= limit) return
                 if (node.isVisibleToUser) {
                     val label = when {
                         node.isPassword -> ""
@@ -147,7 +151,7 @@ class AgentAccessibilityService : AccessibilityService() {
             val service = active ?: return ClickResult.UNAVAILABLE
             val root = service.rootInActiveWindow ?: return ClickResult.UNAVAILABLE
             val needle = target.trim().lowercase(java.util.Locale.ROOT)
-            if (needle.isBlank()) return ClickResult.NOT_FOUND
+            if (!ScreenObservationPolicy.acceptsTargetLength(needle.length)) return ClickResult.NOT_FOUND
 
             fun clickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
                 var candidate: AccessibilityNodeInfo? = node
@@ -162,7 +166,8 @@ class AgentAccessibilityService : AccessibilityService() {
                 // Never use password-field content or descendants as click targets.
                 if (node == null || node.isPassword) return
                 if (node.isVisibleToUser && node.isEnabled) {
-                    val label = listOf(node.text, node.contentDescription)
+                    val label = (if (node.isEditable) listOf(node.hintText, node.contentDescription)
+                        else listOf(node.text, node.contentDescription))
                         .filterNotNull().joinToString(" ").trim().lowercase(java.util.Locale.ROOT)
                     val matches = if (exactOnly) label == needle else label.contains(needle)
                     if (matches) {
@@ -207,12 +212,16 @@ class AgentAccessibilityService : AccessibilityService() {
         }
 
         fun visibleControls(maxItems: Int = 80): List<String> {
+            val limit = ScreenObservationPolicy.controlLimit(maxItems)
+            if (limit == 0) return emptyList()
             val root = active?.rootInActiveWindow ?: return emptyList()
             val found = mutableListOf<String>()
             fun visit(node: AccessibilityNodeInfo?, depth: Int) {
                 // Password fields are intentionally omitted from visible control summaries.
-                if (node == null || node.isPassword || depth > 14 || found.size >= maxItems) return
-                val label = listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").trim()
+                if (node == null || node.isPassword || depth > 14 || found.size >= limit) return
+                val label = (if (node.isEditable) listOf(node.hintText, node.contentDescription)
+                    else listOf(node.text, node.contentDescription))
+                    .filterNotNull().joinToString(" ").trim()
                 if (node.isVisibleToUser && label.isNotBlank()) {
                     val bounds = android.graphics.Rect()
                     node.getBoundsInScreen(bounds)
