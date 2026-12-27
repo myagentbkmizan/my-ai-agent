@@ -15,6 +15,8 @@ import android.view.accessibility.AccessibilityNodeInfo
  * No accessibility event stream is uploaded or stored.
  */
 class AgentAccessibilityService : AccessibilityService() {
+    enum class ClickResult { CLICKED, NOT_FOUND, AMBIGUOUS, UNAVAILABLE, FAILED }
+
     companion object {
         @Volatile private var active: AgentAccessibilityService? = null
 
@@ -96,11 +98,11 @@ class AgentAccessibilityService : AccessibilityService() {
             return output.toString().take(maxChars)
         }
 
-        fun clickVisibleText(target: String): Boolean {
-            val service = active ?: return false
-            val root = service.rootInActiveWindow ?: return false
+        fun clickVisibleText(target: String): ClickResult {
+            val service = active ?: return ClickResult.UNAVAILABLE
+            val root = service.rootInActiveWindow ?: return ClickResult.UNAVAILABLE
             val needle = target.trim().lowercase(java.util.Locale.ROOT)
-            if (needle.isBlank()) return false
+            if (needle.isBlank()) return ClickResult.NOT_FOUND
 
             fun clickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
                 var candidate: AccessibilityNodeInfo? = node
@@ -137,8 +139,11 @@ class AgentAccessibilityService : AccessibilityService() {
             val candidates = if (exactMatches.isNotEmpty()) exactMatches else linkedMapOf<String, AccessibilityNodeInfo>().also {
                 collect(root, false, it)
             }
-            if (candidates.size != 1) return false
-            return candidates.values.first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (candidates.isEmpty()) return ClickResult.NOT_FOUND
+            if (candidates.size > 1) return ClickResult.AMBIGUOUS
+            return if (candidates.values.first().performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                ClickResult.CLICKED
+            } else ClickResult.FAILED
         }
 
         fun scrollActiveWindow(forward: Boolean = true): Boolean {
