@@ -48,9 +48,6 @@ import java.util.zip.ZipInputStream
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -209,7 +206,7 @@ private fun AssistantScreen() {
         if (uri != null) runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Personal Brain export ফাইলে সংরক্ষিত হয়েছে।" }.onFailure { status = "Brain export ব্যর্থ: ${it.message}" }
     }
     val brainImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching { val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; val count = hybridBrain.importJson(raw); status = "$countটি স্মৃতি লোকাল Brain-এ Import হয়েছে।" }.onFailure { status = "Brain import ব্যর্থ: ${it.message}" }
+        if (uri != null) runCatching { val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; val count = hybridBrain.importJson(raw); status = "${count}টি স্মৃতি লোকাল Brain-এ Import হয়েছে।" }.onFailure { status = "Brain import ব্যর্থ: ${it.message}" }
     }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -232,7 +229,7 @@ private fun AssistantScreen() {
         val storeMatch = Regex("^(মনে রাখো|মনে রাখবে|মনে রেখো|remember)\\s*[:：-]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         val forgetMatch = Regex("^(ভুলে যাও|মুছে ফেলো|forget)\\s*[:：-]?\\s*(.*)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         if (storeMatch != null) { val fact = storeMatch.groupValues[2]; memoryStore.remember(fact); hybridBrain.learn(fact, "fact", "explicit-command"); return "তথ্যটি লোকাল Personal Brain-এ সংরক্ষণ হয়েছে।" }
-        if (forgetMatch != null) { val target = forgetMatch.groupValues[2]; val old = memoryStore.forget(target); val removed = hybridBrain.remove(if (target.isBlank() || target.equals("সব", true) || target.equals("all", true)) "" else target); return "$old লোকাল Brain থেকে $removedটি রেকর্ড সরানো হয়েছে।" }
+        if (forgetMatch != null) { val target = forgetMatch.groupValues[2]; val old = memoryStore.forget(target); val removed = hybridBrain.remove(if (target.isBlank() || target.equals("সব", true) || target.equals("all", true)) "" else target); return "$old লোকাল Brain থেকে ${removed}টি রেকর্ড সরানো হয়েছে।" }
         if (clean.matches(Regex("^(আমার )?(স্মৃতি|মেমোরি)( দেখাও| কী কী মনে আছে)?[?？]?$", RegexOption.IGNORE_CASE))) return memoryStore.listMemories() + "\\nলোকাল Brain রেকর্ড:\\n" + hybridBrain.recall("", 30).joinToString("\\n") { "• $it" }
         val brainSave = Regex("^(জ্ঞান মনে রাখো|brain save)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         if (brainSave != null) return if (hybridBrain.learn(brainSave.groupValues[2], "knowledge", "explicit-command")) "জ্ঞানভান্ডারে সংরক্ষণ হয়েছে।" else "তথ্যটি সংরক্ষণ করা যায়নি।"
