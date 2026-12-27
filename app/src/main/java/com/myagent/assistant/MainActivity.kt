@@ -143,6 +143,7 @@ private fun AssistantScreen() {
     val memoryStore = remember { PersonalMemoryStore(prefs) }
     val hybridBrain = remember { HybridBrainEngine(prefs) }
     val personalBrain = remember { PersonalBrainOrchestrator() }
+    val autonomousController = remember { AutonomousAgentController() }
     val taskEngine = remember { LocalTaskEngine(context) }
     var projectFolderUri by remember { mutableStateOf(prefs.getString("project_folder_uri", null)) }
     val conversationStore = remember { ConversationStore(prefs) }
@@ -574,6 +575,30 @@ private fun AssistantScreen() {
 
     fun processAccessibilityCommand(text: String): String? {
         val value = text.trim().lowercase(Locale.ROOT)
+        if (value in setOf("কাজ বন্ধ করো", "বন্ধ হও", "stop agent", "stop automation")) {
+            autonomousController.stop()
+            return "চলমান স্বয়ংক্রিয় অ্যাকশন বন্ধ করা হয়েছে।"
+        }
+        if (value in setOf("স্ক্রিন বিশ্লেষণ করো", "বর্তমান স্ক্রিন বিশ্লেষণ করো", "দেখো এখন স্ক্রিনে কী আছে")) {
+            val observation = autonomousController.observe()
+            val content = observation.screenText.ifBlank { "স্ক্রিনের পাঠযোগ্য লেখা পাওয়া যায়নি।" }
+            val controls = observation.visibleControls.take(50).joinToString("\\n")
+            return "Accessibility: ${if (observation.accessibilityEnabled) "চালু" else "বন্ধ"}\\nস্ক্রিনের লেখা:\\n$content\\n\\nদৃশ্যমান কন্ট্রোল:\\n${controls.ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }}"
+        }
+        val clickLabel = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
+        if (clickLabel != null) {
+            autonomousController.beginTask()
+            val result = autonomousController.clickVisibleText(clickLabel.groupValues[1].trim())
+            return result.message
+        }
+        if (value in setOf("স্ক্রল করো", "নিচে স্ক্রল করো", "scroll down")) {
+            autonomousController.beginTask()
+            return autonomousController.scroll(true).message
+        }
+        if (value in setOf("উপরে স্ক্রল করো", "scroll up")) {
+            autonomousController.beginTask()
+            return autonomousController.scroll(false).message
+        }
         if (value in setOf("হোম", "home", "হোমে যাও")) return if (AgentAccessibilityService.goHome()) "Home নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
         if (value in setOf("ব্যাক", "back", "পেছনে যাও")) return if (AgentAccessibilityService.goBack()) "Back নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
         if (value in setOf("রিসেন্টস", "recent apps", "সাম্প্রতিক অ্যাপ")) return if (AgentAccessibilityService.openRecents()) "Recent Apps খোলা হয়েছে।" else "Accessibility চালু করুন।"
