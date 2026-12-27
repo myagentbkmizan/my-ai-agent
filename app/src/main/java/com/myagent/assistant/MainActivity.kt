@@ -101,7 +101,7 @@ private fun AssistantScreen() {
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://my-ai-agent-api.asifkhanmubin70.workers.dev") ?: "https://my-ai-agent-api.asifkhanmubin70.workers.dev") }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Cloudflare AI backend প্রস্তুত।") }
+    var status by remember { mutableStateOf("API-বিহীন Local Brain প্রস্তুত।") }
     var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "local") ?: "local") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var imageMode by remember { mutableStateOf(false) }
@@ -452,7 +452,7 @@ private fun AssistantScreen() {
             conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", localReply)
             sessions.clear(); sessions.addAll(conversationStore.sessions())
             if (voiceEnabled) { tts?.language = Locale("bn", "BD"); tts?.speak(localReply, TextToSpeech.QUEUE_FLUSH, null, "agent-local-reply") }
-            draft = ""; status = "API-বিহীন Local Brain উত্তর"; return
+            draft = ""; attachment = null; status = "API-বিহীন Local Brain উত্তর"; return
         }
         messages.add(ChatMessage(if (file != null) "📎 ${file.name}\\n$text" else text, true))
         conversationStore.addMessage(currentChatId, "user", if (file != null) "📎 ${file.name} $text" else text)
