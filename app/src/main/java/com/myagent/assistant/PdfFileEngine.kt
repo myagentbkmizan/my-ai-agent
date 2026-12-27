@@ -61,9 +61,9 @@ object PdfFileEngine {
 
     fun extractText(context: Context, bytes: ByteArray, maxChars: Int = 50000): String {
         PDFBoxBootstrap.ensureInitialized(context)
-        val document = org.apache.pdfbox.pdmodel.PDDocument.load(bytes)
+        val document = com.tom_roush.pdfbox.pdmodel.PDDocument.load(bytes)
         return try {
-            org.apache.pdfbox.text.PDFTextStripper().getText(document).take(maxChars)
+            com.tom_roush.pdfbox.text.PDFTextStripper().getText(document).take(maxChars)
         } finally { document.close() }
     }
 }
