@@ -159,7 +159,8 @@ class AgentAccessibilityService : AccessibilityService() {
             }
 
             fun collect(node: AccessibilityNodeInfo?, exactOnly: Boolean, output: MutableMap<String, AccessibilityNodeInfo>) {
-                if (node == null) return
+                // Never use password-field content or descendants as click targets.
+                if (node == null || node.isPassword) return
                 if (node.isVisibleToUser && node.isEnabled) {
                     val label = listOf(node.text, node.contentDescription)
                         .filterNotNull().joinToString(" ").trim().lowercase(java.util.Locale.ROOT)
@@ -209,7 +210,8 @@ class AgentAccessibilityService : AccessibilityService() {
             val root = active?.rootInActiveWindow ?: return emptyList()
             val found = mutableListOf<String>()
             fun visit(node: AccessibilityNodeInfo?, depth: Int) {
-                if (node == null || depth > 14 || found.size >= maxItems) return
+                // Password fields are intentionally omitted from visible control summaries.
+                if (node == null || node.isPassword || depth > 14 || found.size >= maxItems) return
                 val label = listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").trim()
                 if (node.isVisibleToUser && label.isNotBlank()) {
                     val bounds = android.graphics.Rect()
