@@ -70,7 +70,7 @@ object ExcelFileEngine {
                     .joinToString("") { xmlUnescape(it.groupValues[1]) }
             }.toList()
         } ?: emptyList()
-        val sheets = entries.filterKeys { it.startsWith("xl/worksheets/sheet") }.toSortedMap().mapIndexed { index, entry ->
+        val sheets = entries.filterKeys { it.startsWith("xl/worksheets/sheet") }.toSortedMap().entries.mapIndexed { index, entry ->
             val rows = Regex("<row[^>]*>(.*?)</row>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(entry.value).map { rowMatch ->
                 val cells = linkedMapOf<Int, String>()
                 Regex("<c([^>]*)>(.*?)</c>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(rowMatch.groupValues[1]).forEach { cell ->
