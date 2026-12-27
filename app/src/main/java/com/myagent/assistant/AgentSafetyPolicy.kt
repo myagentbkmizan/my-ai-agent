@@ -6,12 +6,20 @@ internal object AgentSafetyPolicy {
     fun classify(action: String): Risk {
         val value = action.trim().lowercase(java.util.Locale.ROOT)
         if (value.isBlank()) return Risk.BLOCKED
-        val blocked = listOf("bypass security", "disable antivirus", "steal password", "credential dump",
-            "চুরি কর", "নিরাপত্তা এড়িয়ে", "পাসওয়ার্ড চুরি")
+        val blocked = listOf(
+            "bypass security", "disable antivirus", "steal password", "credential dump",
+            "bypass otp", "steal credentials", "exfiltrate data", "keylogger",
+            "চুরি কর", "নিরাপত্তা এড়িয়ে", "নিরাপত্তা বন্ধ কর", "পাসওয়ার্ড চুরি", "ওটিপি চুরি"
+        )
         if (blocked.any(value::contains)) return Risk.BLOCKED
-        val sensitive = listOf("payment", "send money", "deposit", "withdraw", "purchase", "buy",
+        val sensitive = listOf(
+            "payment", "send money", "transfer money", "bank transfer", "deposit", "withdraw",
+            "purchase", "buy", "checkout", "confirm order", "subscribe", "cancel subscription",
             "spin", "bet", "wager", "cashier", "স্পিন", "বাজি", "বেট", "ক্যাশিয়ার",
-            "delete", "remove account", "পেমেন্ট", "টাকা পাঠাও", "ডিপোজিট", "উত্তোলন", "কিনে দাও", "মুছে ফেল")
+            "delete", "remove account", "factory reset", "format device", "uninstall",
+            "পেমেন্ট", "টাকা পাঠাও", "টাকা ট্রান্সফার", "ব্যাংক ট্রান্সফার", "ডিপোজিট", "উত্তোলন",
+            "কিনে দাও", "অর্ডার নিশ্চিত", "সাবস্ক্রিপশন বাতিল", "মুছে ফেল", "ফ্যাক্টরি রিসেট"
+        )
         return if (sensitive.any(value::contains)) Risk.SENSITIVE else Risk.LOW
     }
 
