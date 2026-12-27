@@ -81,6 +81,15 @@ class FloatingAgentService : Service() {
             elevation = dp(8).toFloat()
             contentDescription = "মুনতাসীর খুলুন"
         }
+        val saved = getSharedPreferences("agent", MODE_PRIVATE)
+        val initial = OverlayPositionPolicy.clamp(
+            saved.getInt("floating_x", dp(12)),
+            saved.getInt("floating_y", dp(180)),
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels,
+            dp(54),
+            dp(54)
+        )
         val params = WindowManager.LayoutParams(
             dp(54), dp(54),
             if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
@@ -88,7 +97,8 @@ class FloatingAgentService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(12); y = dp(180)
+            x = initial.x
+            y = initial.y
         }
         bubbleParams = params
         var downX = 0f
@@ -107,13 +117,26 @@ class FloatingAgentService : Service() {
                     val dx = (event.rawX - downX).toInt()
                     val dy = (event.rawY - downY).toInt()
                     if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > dp(6)) moved = true
-                    params.x = (startX + dx).coerceAtLeast(0)
-                    params.y = (startY + dy).coerceAtLeast(0)
+                    val position = OverlayPositionPolicy.clamp(
+                        startX + dx, startY + dy,
+                        resources.displayMetrics.widthPixels,
+                        resources.displayMetrics.heightPixels,
+                        dp(54), dp(54)
+                    )
+                    params.x = position.x
+                    params.y = position.y
                     runCatching { windowManager.updateViewLayout(label, params) }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) togglePanel()
+                    if (!moved) {
+                        togglePanel()
+                    } else {
+                        getSharedPreferences("agent", MODE_PRIVATE).edit()
+                            .putInt("floating_x", params.x)
+                            .putInt("floating_y", params.y)
+                            .apply()
+                    }
                     true
                 }
                 else -> true

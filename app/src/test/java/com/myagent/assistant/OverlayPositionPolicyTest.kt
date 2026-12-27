@@ -1,0 +1,21 @@
+package com.myagent.assistant
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class OverlayPositionPolicyTest {
+    @Test
+    fun clampsNegativeCoordinatesToTopLeft() {
+        assertEquals(OverlayPosition(0, 0), OverlayPositionPolicy.clamp(-10, -20, 400, 800, 54, 54))
+    }
+
+    @Test
+    fun clampsCoordinatesToKeepBubbleOnScreen() {
+        assertEquals(OverlayPosition(346, 746), OverlayPositionPolicy.clamp(900, 1200, 400, 800, 54, 54))
+    }
+
+    @Test
+    fun handlesDisplaySmallerThanBubble() {
+        assertEquals(OverlayPosition(0, 0), OverlayPositionPolicy.clamp(10, 10, 30, 30, 54, 54))
+    }
+}
