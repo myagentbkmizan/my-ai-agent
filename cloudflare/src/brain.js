@@ -2,7 +2,7 @@
 // Deterministic planning and safe tool routing live here; language models are optional adapters.
 const RULES = [
   { id: "greeting", test: /^(হ্যালো|হাই|hello|hi|আসসালামু আলাইকুম|সালাম)[!।\s]*$/i, agent: "coordinator", goal: "greeting" },
-  { id: "phone_open", test: /(খোলো|ওপেন করো|চালু করো|open)\s*(প্লে স্টোর|play store|ক্রোম|chrome|ইউটিউব|youtube|সেটিংস|settings)/i, agent: "phone", goal: "open_app" },
+  { id: "phone_open", test: /((প্লে স্টোর|play store|ক্রোম|chrome|ইউটিউব|youtube|সেটিংস|settings).*?(খোলো|খুলে দাও|ওপেন করো|চালু করো|ঢুকো|open|launch))|((খোলো|খুলে দাও|ওপেন করো|চালু করো|open|launch).*?(প্লে স্টোর|play store|ক্রোম|chrome|ইউটিউব|youtube|সেটিংস|settings))/i, agent: "phone", goal: "open_app" },
   { id: "file", test: /(ফাইল|পিডিএফ|pdf|ছবি|ডকুমেন্ট|এক্সেল|word|excel)/i, agent: "file", goal: "file_help" },
   { id: "web", test: /(ইন্টারনেট|ওয়েব|ওয়েব|সার্চ|খুঁজে দাও|browser|website)/i, agent: "browser", goal: "web_research" },
   { id: "automation", test: /(রিমাইন্ডার|মনে করিয়ে|মনে করিয়ে|প্রতিদিন|অটোমেশন|automation|schedule)/i, agent: "workflow", goal: "automation" },
