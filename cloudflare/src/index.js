@@ -60,10 +60,17 @@ export default {
       AGENTS[agent] +
       " Be honest about limitations. Ask confirmation before consequential actions. Do not facilitate gambling, betting, or real-money game automation.";
     try {
+      const history = Array.isArray(body?.history) ? body.history.slice(-16) : [];
+      const contents = history
+        .filter(turn => (turn?.role === "user" || turn?.role === "model") && typeof turn?.text === "string" && turn.text.trim())
+        .map(turn => ({ role: turn.role, parts: [{ text: turn.text.slice(0, 6000) }] }));
+      if (!contents.length || contents[contents.length - 1]?.role !== "user" || contents[contents.length - 1]?.parts?.[0]?.text !== message) {
+        contents.push({ role: "user", parts: [{ text: message }] });
+      }
       const payload = JSON.stringify({
         system_instruction: { parts: [{ text: instructions }] },
-        contents: [{ role: "user", parts: [{ text: message }] }],
-        generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
+        contents,
+        generationConfig: { maxOutputTokens: 2048 }
       });
       // Retry transient 503 overloads, then try the lighter supported model once.
       const models = [MODEL, "gemini-3.5-flash-lite"];
