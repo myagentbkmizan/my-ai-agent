@@ -121,8 +121,9 @@ private fun AssistantScreen() {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("মুনতাসীর প্রস্তুত। AI সংযোগ যাচাই হচ্ছে…") }
     var selectedProvider by remember {
-        val migrationNeeded = prefs.getInt("provider_migration_version", 0) < 1
-        mutableStateOf(if (migrationNeeded) "gemini" else (prefs.getString("ai_provider", "gemini") ?: "gemini"))
+        val migrationNeeded = prefs.getInt("provider_migration_version", 0) < 2
+        val savedProvider = prefs.getString("ai_provider", "gemini") ?: "gemini"
+        mutableStateOf(if (migrationNeeded && savedProvider == "local") "gemini" else savedProvider)
     }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var imageMode by remember { mutableStateOf(false) }
@@ -155,8 +156,11 @@ private fun AssistantScreen() {
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
 
     LaunchedEffect(Unit) {
-        if (prefs.getInt("provider_migration_version", 0) < 1) {
-            prefs.edit().putInt("provider_migration_version", 1).putString("ai_provider", selectedProvider).apply()
+        if (prefs.getInt("provider_migration_version", 0) < 2) {
+            val savedProvider = prefs.getString("ai_provider", "gemini") ?: "gemini"
+            val migratedProvider = if (savedProvider == "local") "gemini" else selectedProvider
+            prefs.edit().putInt("provider_migration_version", 2).putString("ai_provider", migratedProvider).apply()
+            if (selectedProvider != migratedProvider) selectedProvider = migratedProvider
         }
     }
 
