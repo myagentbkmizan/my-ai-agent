@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -87,6 +88,7 @@ private fun AssistantScreen() {
         draft = ""
         busy = true
         status = "AI উত্তর তৈরি করছে…"
+        val conversation = messages.filterNot { !it.fromUser && it.text.startsWith("আসসালামু আলাইকুম!") }.takeLast(16)
         scope.launch {
             try {
                 val reply = withContext(Dispatchers.IO) {
@@ -94,12 +96,17 @@ private fun AssistantScreen() {
                     val connection = (URL("$base/chat").openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 15000
-                        readTimeout = 45000
+                        readTimeout = 60000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     }
                     try {
-                        connection.outputStream.use { it.write(JSONObject().put("message", text).toString().toByteArray(Charsets.UTF_8)) }
+                        val history = JSONArray()
+                        conversation.forEach { item ->
+                            history.put(JSONObject().put("role", if (item.fromUser) "user" else "model").put("text", item.text))
+                        }
+                        val requestBody = JSONObject().put("message", text).put("history", history)
+                        connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
                         val code = connection.responseCode
                         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                         val body = stream.bufferedReader().use { it.readText() }
