@@ -15,6 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -615,6 +617,7 @@ private fun AssistantScreen() {
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
+                Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                         Icon(painterResource(id = R.drawable.ic_agent_mark), contentDescription = "মুনতাসীর লোগো", modifier = Modifier.padding(6.dp).size(32.dp))
@@ -689,6 +692,7 @@ private fun AssistantScreen() {
                     ListItem(headlineContent = { Text(capability.title) }, supportingContent = { Text(capability.note) }, leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) })
                 }
                 Text("লোকাল Brain: ${hybridBrain.count()}টি স্মৃতি • রিমাইন্ডার: ${taskEngine.list().size}টি", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     ) {
