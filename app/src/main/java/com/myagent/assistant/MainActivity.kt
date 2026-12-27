@@ -985,6 +985,17 @@ private fun AssistantScreen() {
                 Icon(Icons.Default.Menu, contentDescription = "চ্যাট তালিকা খুলুন")
             }
         }, actions = {
+            TextButton(onClick = {
+                if (android.provider.Settings.canDrawOverlays(context)) {
+                    val serviceIntent = Intent(context, FloatingAgentService::class.java)
+                    androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+                    status = "Floating Agent চালু হয়েছে। অন্য অ্যাপে গিয়েও কোণায় থাকবে।"
+                } else {
+                    status = "Floating Agent চালুর জন্য Display over other apps অনুমতি দিন।"
+                    val permissionIntent = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                    context.startActivity(permissionIntent)
+                }
+            }) { Text("Floating") }
             IconButton(onClick = { currentChatId = conversationStore.startNewChat(); messages.clear(); messages.add(ChatMessage("নতুন চ্যাট শুরু হয়েছে। কী করতে পারি?", false)); sessions.clear(); sessions.addAll(conversationStore.sessions()) }) {
                 Icon(Icons.Default.Add, contentDescription = "নতুন চ্যাট")
             }
