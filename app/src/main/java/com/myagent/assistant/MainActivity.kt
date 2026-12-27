@@ -177,7 +177,8 @@ private fun AssistantScreen() {
                         } ?: throw IllegalStateException("$name ফাইল খোলা যায়নি।")
                         val cachedFile = File(context.cacheDir, "muntasir_upload_${System.nanoTime()}_${names.size}")
                         cachedFile.writeBytes(bytes)
-                        storedPaths.add(cachedFile.absolutePath)\n                        val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        storedPaths.add(cachedFile.absolutePath)
+                        val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                         val textExt=setOf("txt","md","csv","json","xml","html","htm","kt","java","js","ts","py","css","sql","log","yml","yaml")
                         val extracted=when { ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000); ext in setOf("docx","xlsx","zip") -> extractZipText(bytes,name); else -> "" }
                         if(ext in setOf("docx","xlsx","zip") && extracted.isBlank()) throw IllegalStateException("$name ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
