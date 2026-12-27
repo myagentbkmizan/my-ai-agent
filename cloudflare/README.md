@@ -1,6 +1,6 @@
 # My AI Agent Cloudflare Worker
 
-## Runtime routes
+## API-free Android Local Mode\n\nThe Android app now defaults to `Local Brain (API ছাড়া)`. In this mode chat fallback, personal memory, text-file analysis, user-selected code workspace, local reminders, accessibility commands, and design-document templates run on-device without Gemini/OpenAI/other provider API keys. The Cloudflare Worker is not called by the Android chat path while Local Mode is selected.\n\nThe local brain is deterministic retrieval and rule-based handling, not a hosted or on-device large language model. It does not provide ChatGPT-level open-ended reasoning. Image/PDF understanding still needs a separately installed on-device OCR/vision model; generated images and live web search are not available offline.\n\n## Runtime routes
 
 - `GET /health` — backend and configured-provider health.
 - `GET /models` — configured AI provider catalog.
@@ -53,4 +53,4 @@ Search the web:
 - Image generation and web search require the optional secrets above.
 - Provider APIs incur their own usage charges and rate limits.
 - The Worker source changes must be deployed to Cloudflare before the app can use the new routes.
-- Voice wake-word service and Android runtime behavior still require real-device testing.
+- Voice uses the Android speech recognizer and Text-to-Speech engine; availability and offline behavior depend on the device.\n- Automated Node tests cover Worker intent planning. Android Kotlin compilation is checked by a separate GitHub Actions workflow; no APK is assembled by that workflow.
