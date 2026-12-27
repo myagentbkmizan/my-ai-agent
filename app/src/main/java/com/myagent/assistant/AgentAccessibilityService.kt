@@ -96,12 +96,52 @@ class AgentAccessibilityService : AccessibilityService() {
             val output = StringBuilder()
             fun visit(node: AccessibilityNodeInfo?, depth: Int) {
                 if (node == null || depth > 12 || output.length >= maxChars) return
-                val label = listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").trim()
+                val label = when {
+                    node.isPassword -> ""
+                    node.isEditable -> listOf(node.hintText, node.contentDescription).filterNotNull().joinToString(" ").trim()
+                    else -> listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").trim()
+                }
                 if (label.isNotBlank()) output.append(label).append("\n")
                 for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1)
             }
             visit(root, 0)
             return output.toString().take(maxChars)
+        }
+
+        /** Captures a bounded, structured view of the active UI on explicit request. */
+        fun captureStructuredSnapshot(maxItems: Int = 200): ScreenSnapshot {
+            val service = active ?: return ScreenSnapshot("", emptyList(), System.currentTimeMillis())
+            val root = service.rootInActiveWindow ?: return ScreenSnapshot("", emptyList(), System.currentTimeMillis())
+            val elements = mutableListOf<ScreenElement>()
+            fun visit(node: AccessibilityNodeInfo?, depth: Int) {
+                if (node == null || depth > 16 || elements.size >= maxItems) return
+                if (node.isVisibleToUser) {
+                    val label = when {
+                        node.isPassword -> ""
+                        node.isEditable -> listOf(node.hintText, node.contentDescription).filterNotNull().joinToString(" ").trim()
+                        else -> listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").trim()
+                    }
+                    val bounds = android.graphics.Rect()
+                    node.getBoundsInScreen(bounds)
+                    if (label.isNotBlank() || node.isClickable || node.isEditable || node.isScrollable) {
+                        val identity = node.viewIdResourceName?.takeIf { it.isNotBlank() }
+                            ?: "${node.className}:${bounds.flattenToString()}"
+                        elements += ScreenElement(
+                            id = identity,
+                            label = label.take(240),
+                            role = node.className?.toString().orEmpty().substringAfterLast('.'),
+                            bounds = bounds.flattenToString(),
+                            clickable = node.isClickable,
+                            editable = node.isEditable,
+                            scrollable = node.isScrollable,
+                            password = node.isPassword
+                        )
+                    }
+                }
+                for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1)
+            }
+            visit(root, 0)
+            return ScreenSnapshot(root.packageName?.toString().orEmpty(), elements, System.currentTimeMillis())
         }
 
         fun clickVisibleText(target: String): ClickResult {

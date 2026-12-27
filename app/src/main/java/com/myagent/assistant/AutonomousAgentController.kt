@@ -11,7 +11,9 @@ class AutonomousAgentController {
     data class Observation(
         val screenText: String,
         val visibleControls: List<String>,
-        val accessibilityEnabled: Boolean
+        val accessibilityEnabled: Boolean,
+        val snapshot: ScreenSnapshot? = null,
+        val changes: ScreenDiff? = null
     )
 
     data class ActionResult(
@@ -22,9 +24,11 @@ class AutonomousAgentController {
 
     @Volatile private var stopped = false
     private val actionBudget = TaskActionBudget()
+    @Volatile private var previousSnapshot: ScreenSnapshot? = null
 
     fun beginTask() {
         stopped = false
+        previousSnapshot = null
         actionBudget.reset()
     }
 
@@ -34,10 +38,17 @@ class AutonomousAgentController {
 
     fun observe(): Observation {
         if (stopped) return Observation("", emptyList(), AgentAccessibilityService.isEnabled())
+        val enabled = AgentAccessibilityService.isEnabled()
+        if (!enabled) return Observation("", emptyList(), false)
+        val snapshot = AgentAccessibilityService.captureStructuredSnapshot()
+        val changes = previousSnapshot?.let { ScreenObservationAnalyzer.compare(it, snapshot) }
+        previousSnapshot = snapshot
         return Observation(
             AgentAccessibilityService.activeScreenText(8000),
             AgentAccessibilityService.visibleControls(80),
-            AgentAccessibilityService.isEnabled()
+            true,
+            snapshot,
+            changes
         )
     }
 
