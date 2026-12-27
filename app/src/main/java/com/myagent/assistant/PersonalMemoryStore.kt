@@ -85,7 +85,7 @@ class PersonalMemoryStore(private val prefs: SharedPreferences) {
             if (item.optString("text").contains(key, true)) removed++ else kept.put(item)
         }
         prefs.edit().putString(FACTS_KEY, kept.toString()).apply()
-        return if (removed > 0) "$removedটি স্মৃতি মুছে দেওয়া হয়েছে।" else "এই শব্দের সঙ্গে মেলে এমন কোনো স্মৃতি পাওয়া যায়নি।"
+        return if (removed > 0) "${removed}টি স্মৃতি মুছে দেওয়া হয়েছে।" else "এই শব্দের সঙ্গে মেলে এমন কোনো স্মৃতি পাওয়া যায়নি।"
     }
 
     fun listMemories(): String {
