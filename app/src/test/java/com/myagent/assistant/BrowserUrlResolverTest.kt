@@ -51,4 +51,21 @@ class BrowserUrlResolverTest {
         ).forEach { assertNull("Expected blocked URL: $it", BrowserUrlResolver.resolve(it)) }
         assertEquals("https://8.8.8.8", BrowserUrlResolver.resolve("8.8.8.8"))
     }
+
+    @Test fun rejectsAdditionalPrivateIpv6Representations() {
+        listOf(
+            "http://[::ffff:7f00:1]",
+            "http://[::ffff:c0a8:101]",
+            "http://[2002:7f00:1::]",
+            "http://[64:ff9b::7f00:1]",
+            "http://[fc00::1]",
+            "http://[fe80::1]",
+            "http://[ff02::1]",
+            "http://[2001:0::1]"
+        ).forEach { assertNull("Expected blocked IPv6 URL: $it", BrowserUrlResolver.resolve(it)) }
+        assertEquals(
+            "https://[2606:4700:4700::1111]",
+            BrowserUrlResolver.resolve("https://[2606:4700:4700::1111]")
+        )
+    }
 }
