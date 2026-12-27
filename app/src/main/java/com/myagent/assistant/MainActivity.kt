@@ -131,6 +131,12 @@ private fun AssistantScreen() {
     var imageMode by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
     var providerStatus by remember { mutableStateOf("AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…") }
+    val offlineLlm = remember { OfflineLlmEngine(context) }
+    var offlineModelPresent by remember { mutableStateOf(false) }
+    var offlineModelReady by remember { mutableStateOf(false) }
+    var offlineModelBusy by remember { mutableStateOf(false) }
+    var offlineModelProgress by remember { mutableIntStateOf(0) }
+    var offlineModelStatus by remember { mutableStateOf("Qwen3 Offline Model এখনো ডাউনলোড হয়নি।") }
     var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
     var generatedFileBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingImageSaveName by remember { mutableStateOf<String?>(null) }
@@ -161,6 +167,8 @@ private fun AssistantScreen() {
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
 
     LaunchedEffect(Unit) {
+        offlineModelPresent = offlineLlm.isModelPresent()
+        if (offlineModelPresent) offlineModelStatus = "Qwen3 মডেল ফোনে সংরক্ষিত • Load করলে অফলাইনে চলবে।"
         if (prefs.getInt("provider_migration_version", 0) < 2) {
             val savedProvider = prefs.getString("ai_provider", "gemini") ?: "gemini"
             val migratedProvider = if (savedProvider == "local") "gemini" else selectedProvider
@@ -194,10 +202,62 @@ private fun AssistantScreen() {
         )
     }
 
+    DisposableEffect(offlineLlm) {
+        onDispose { offlineLlm.close() }
+    }
+
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { }
         tts = engine
         onDispose { engine.stop(); engine.shutdown(); tts = null }
+    }
+
+    fun loadOfflineModel() {
+        if (!offlineModelPresent) {
+            offlineModelStatus = "আগে মডেল ডাউনলোড করুন।"
+            return
+        }
+        offlineModelBusy = true
+        offlineModelStatus = "ফোনে Offline AI মডেল Load হচ্ছে…"
+        offlineLlm.load { result ->
+            offlineModelBusy = false
+            result.fold(
+                onSuccess = {
+                    offlineModelReady = true
+                    offlineModelStatus = "Qwen3 Offline AI প্রস্তুত • ইন্টারনেট ছাড়াই Text Chat চলবে।"
+                    status = "পূর্ণ Offline Text AI চালু হয়েছে।"
+                },
+                onFailure = { error ->
+                    offlineModelReady = false
+                    offlineModelStatus = "মডেল চালু হয়নি: ${error.message ?: "অজানা সমস্যা"}"
+                    status = "Offline AI Load ব্যর্থ"
+                }
+            )
+        }
+    }
+
+    fun downloadOfflineModel() {
+        if (offlineModelBusy) return
+        offlineModelBusy = true
+        offlineModelProgress = 0
+        offlineModelStatus = "Qwen3 মডেল ডাউনলোড হচ্ছে • Wi-Fi ব্যবহার করুন…"
+        offlineLlm.downloadModel(
+            onProgress = { progress -> offlineModelProgress = progress },
+            onComplete = { result ->
+                result.fold(
+                    onSuccess = {
+                        offlineModelPresent = true
+                        offlineModelStatus = "মডেল ডাউনলোড সম্পন্ন • এখন Load হচ্ছে…"
+                        loadOfflineModel()
+                    },
+                    onFailure = { error ->
+                        offlineModelBusy = false
+                        offlineModelStatus = "ডাউনলোড ব্যর্থ: ${error.message ?: "নেটওয়ার্ক সমস্যা"}"
+                        status = "Offline Model Download ব্যর্থ"
+                    }
+                )
+            }
+        )
     }
 
     fun startWakeListening() {
@@ -641,16 +701,38 @@ private fun AssistantScreen() {
         val savedMemory = memoryContext(basePrompt)
         val prompt = personalBrain.preparePrompt(basePrompt, savedMemory, selectedProvider)
         if (selectedProvider == "local") {
-            val localRawReply = if (file != null) OfflineConversationEngine.analyzeFile(file.name, file.extractedText, text)
-                else OfflineConversationEngine.reply(basePrompt, savedMemory)
-            val localReply = muntasirGreeting(localRawReply)
-            messages.add(ChatMessage(if (file != null) "📎 ${file.name}\\n$text" else text, true))
-            messages.add(ChatMessage(localReply, false))
-            conversationStore.addMessage(currentChatId, "user", if (file != null) "📎 ${file.name} $text" else text)
-            conversationStore.addMessage(currentChatId, "assistant", localReply)
+            if (!offlineLlm.isReady) {
+                status = if (offlineModelPresent) "Offline AI মডেল Load করুন।" else "আগে Settings থেকে Offline AI Model ডাউনলোড করুন।"
+                return
+            }
+            if (file != null && file.extractedText.isBlank()) {
+                status = "বর্তমান Offline Text Model ছবি/PDF-এর ছবির অংশ সরাসরি বুঝতে পারে না; টেক্সট-ভিত্তিক ফাইল দিন।"
+                return
+            }
+            val requestChatId = currentChatId
+            messages.add(ChatMessage(if (file != null) "📎 ${file.name}\n$text" else text, true))
+            conversationStore.addMessage(requestChatId, "user", if (file != null) "📎 ${file.name} $text" else text)
             sessions.clear(); sessions.addAll(conversationStore.sessions())
-            if (voiceEnabled) { tts?.language = Locale("bn", "BD"); tts?.speak(localReply, TextToSpeech.QUEUE_FLUSH, null, "agent-local-reply") }
-            draft = ""; attachment = null; status = "API-বিহীন Local Brain উত্তর"; return
+            draft = ""
+            attachment = null
+            busy = true
+            status = "ফোনের Offline AI উত্তর তৈরি করছে…"
+            offlineLlm.generate(prompt) { result ->
+                val localReply = result.fold(
+                    onSuccess = { muntasirGreeting(it) },
+                    onFailure = { "দুঃখিত, Offline AI উত্তর তৈরি করতে পারেনি: ${it.message ?: "অজানা সমস্যা"}" }
+                )
+                conversationStore.addMessage(requestChatId, "assistant", localReply)
+                if (currentChatId == requestChatId) messages.add(ChatMessage(localReply, false))
+                sessions.clear(); sessions.addAll(conversationStore.sessions())
+                status = if (result.isSuccess) "Offline AI • ফোনেই উত্তর তৈরি হয়েছে" else "Offline AI ত্রুটি"
+                busy = false
+                if (voiceEnabled) {
+                    tts?.language = Locale("bn", "BD")
+                    tts?.speak(localReply, TextToSpeech.QUEUE_FLUSH, null, "agent-local-reply")
+                }
+            }
+            return
         }
         messages.add(ChatMessage(if (file != null) "📎 ${file.name}\\n$text" else text, true))
         conversationStore.addMessage(currentChatId, "user", if (file != null) "📎 ${file.name} $text" else text)
@@ -761,17 +843,31 @@ private fun AssistantScreen() {
                 OutlinedButton(onClick = { brainImportLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Import") }
                 HorizontalDivider(Modifier.padding(vertical = 10.dp))
                 Text("Settings & Connection", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
+                Text("Offline AI Model", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
+                Text("Qwen3-0.6B • প্রায় ৫৮৬ MB • CPU-তে চলে • একবার ডাউনলোডের পর ইন্টারনেট ছাড়াই ব্যবহার", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                Text(offlineModelStatus, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
+                if (offlineModelBusy && offlineModelProgress > 0) {
+                    LinearProgressIndicator(progress = offlineModelProgress / 100f, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                    Text("${offlineModelProgress}%", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
+                }
+                if (!offlineModelPresent) {
+                    OutlinedButton(onClick = { downloadOfflineModel() }, enabled = !offlineModelBusy, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (offlineModelBusy) "মডেল ডাউনলোড হচ্ছে…" else "Offline AI Model ডাউনলোড") }
+                } else if (!offlineModelReady) {
+                    OutlinedButton(onClick = { loadOfflineModel() }, enabled = !offlineModelBusy, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (offlineModelBusy) "মডেল Load হচ্ছে…" else "Offline AI Model চালু করুন") }
+                } else {
+                    Text("Offline AI Ready", modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                }
                 OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, label = { Text("AI Backend HTTPS URL") }, placeholder = { Text("https://your-server.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 Button(onClick = { prefs.edit().putString("endpoint", endpoint.trim()).apply(); status = "Backend URL সংরক্ষণ হয়েছে।" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Backend URL সংরক্ষণ") }
                 ExposedDropdownMenuBox(expanded = providerMenuExpanded, onExpandedChange = { providerMenuExpanded = !providerMenuExpanded }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    OutlinedTextField(value = when (selectedProvider) { "gemini" -> "Google Gemini"; "openai" -> "OpenAI"; "deepseek" -> "DeepSeek"; "groq" -> "Groq"; "openrouter" -> "OpenRouter"; "anthropic" -> "Claude"; else -> "Local Brain (API ছাড়া)" }, onValueChange = {}, readOnly = true, label = { Text("AI Provider") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                    OutlinedTextField(value = when (selectedProvider) { "gemini" -> "Google Gemini"; "openai" -> "OpenAI"; "deepseek" -> "DeepSeek"; "groq" -> "Groq"; "openrouter" -> "OpenRouter"; "anthropic" -> "Claude"; else -> "Local AI (Qwen3 Offline)" }, onValueChange = {}, readOnly = true, label = { Text("AI Provider") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                     ExposedDropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
                         listOf("gemini" to "Google Gemini (Cloud AI)", "local" to "Local Brain (Offline)", "openai" to "OpenAI", "deepseek" to "DeepSeek", "groq" to "Groq", "openrouter" to "OpenRouter", "anthropic" to "Claude").forEach { (id, label) ->
                             DropdownMenuItem(text = { Text(label) }, onClick = {
                                 selectedProvider = id
                                 prefs.edit().putString("ai_provider", id).apply()
                                 providerMenuExpanded = false
-                                status = if (id == "local") "Offline Local Brain চালু হয়েছে।" else label + " নির্বাচিত হয়েছে; Worker-এ সংশ্লিষ্ট API Key থাকতে হবে।"
+                                status = if (id == "local") { if (offlineLlm.isReady) "পূর্ণ Offline AI চালু হয়েছে।" else "Offline AI ব্যবহারের আগে Settings থেকে মডেল Download ও Load করুন।" } else label + " নির্বাচিত হয়েছে; Worker-এ সংশ্লিষ্ট API Key থাকতে হবে।"
                             })
                         }
                     }
