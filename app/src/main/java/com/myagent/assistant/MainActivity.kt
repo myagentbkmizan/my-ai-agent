@@ -175,7 +175,9 @@ private fun AssistantScreen() {
                             while (true) { val n=input.read(buffer); if(n<0) break; totalBytes+=n; if(totalBytes>100L*1024L*1024L) throw IllegalStateException("সব ফাইল মিলিয়ে ১০০ MB সীমা অতিক্রম করেছে।"); out.write(buffer,0,n) }
                             out.toByteArray()
                         } ?: throw IllegalStateException("$name ফাইল খোলা যায়নি।")
-                        val cachedFile = File(context.cacheDir, "muntasir_upload_${System.nanoTime()}_${names.size}")\n                        cachedFile.writeBytes(bytes)\n                        storedPaths.add(cachedFile.absolutePath)\n                        val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        val cachedFile = File(context.cacheDir, "muntasir_upload_${System.nanoTime()}_${names.size}")
+                        cachedFile.writeBytes(bytes)
+                        storedPaths.add(cachedFile.absolutePath)\n                        val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                         val textExt=setOf("txt","md","csv","json","xml","html","htm","kt","java","js","ts","py","css","sql","log","yml","yaml")
                         val extracted=when { ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000); ext in setOf("docx","xlsx","zip") -> extractZipText(bytes,name); else -> "" }
                         if(ext in setOf("docx","xlsx","zip") && extracted.isBlank()) throw IllegalStateException("$name ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
