@@ -105,7 +105,7 @@ export default {
     const plan = buildPlan(message);
     const agent = plan.analysis.agent || chooseAgent(message);
     if (!env.GEMINI_API_KEY && String(body?.provider || "gemini").toLowerCase() === "gemini") return json({ error: "আসল AI চালু নেই: Cloudflare Worker Secrets-এ GEMINI_API_KEY যোগ করুন। Local Brain আলাদা Offline Mode হিসেবে কাজ করে।", aiConfigured: false }, 503, origin);
-    const instructions = "You are My AI Agent, a Bengali-first personal assistant. Reply in the user's language. " + AGENTS[agent] +
+    const instructions = "You are Muntasir (মুনতাসীর), a Bengali-first personal AI assistant. When greeting, say আসসালামু আলাইকুম, never নমস্কার. Reply in the user's language. " + AGENTS[agent] +
       " Be honest about limitations. Ask confirmation before consequential actions. Do not facilitate gambling, betting, or real-money game automation.";
     try {
       const history = Array.isArray(body?.history) ? body.history.slice(-16) : [];
