@@ -1,6 +1,6 @@
 import { buildPlan, localReply } from "./brain.js";
 import { listProviders, generateWithProvider } from "./providers.js";
-// Cloudflare Workers entry point for My AI Agent API.
+// Cloudflare Workers entry point for Muntasir personal AI assistant.
 const MODEL = "gemini-3.8-flash";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const AGENTS = {
@@ -59,7 +59,20 @@ export default {
           url: String(item.url || ""),
           description: String(item.description || "").slice(0, 800)
         }));
-        return json({ query, results, provider: "brave" }, 200, origin);
+        let summary = "";
+        if (env.GEMINI_API_KEY && results.length) {
+          try {
+            const prompt = "নিচের ওয়েব সার্চ ফলাফলের ভিত্তিতে বাংলায় সংক্ষিপ্ত, নির্ভুল উত্তর দাও। প্রতিটি তথ্যের পাশে সংশ্লিষ্ট URL উল্লেখ করো। ফলাফলে নেই এমন তথ্য বানাবে না। প্রশ্ন: " + query + "\n\n" + results.map((item, index) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n");
+            const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
+              method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+              body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1200 } }),
+              signal: AbortSignal.timeout(15000)
+            });
+            const aiData = await aiResponse.json().catch(() => ({}));
+            if (aiResponse.ok) summary = (aiData?.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("").trim();
+          } catch (summaryError) { console.error("Search summary failed", String(summaryError)); }
+        }
+        return json({ query, results, summary, provider: "brave" }, 200, origin);
       } catch (error) { return json({ error: String(error.message || "Web search failed").slice(0, 300) }, 504, origin); }
     }
     if (request.method === "POST" && url.pathname === "/image") {
@@ -91,7 +104,7 @@ export default {
     if (message.length > 50000) return json({ error: "বার্তা/ফাইলের লেখা অনেক বড়।" }, 413, origin);
     const plan = buildPlan(message);
     const agent = plan.analysis.agent || chooseAgent(message);
-    if (!env.GEMINI_API_KEY && String(body?.provider || "gemini").toLowerCase() === "gemini") return json({ reply: localReply(message), agent, plan, brain: "my-ai-hybrid-v1", mode: "local-only" }, 200, origin);
+    if (!env.GEMINI_API_KEY && String(body?.provider || "gemini").toLowerCase() === "gemini") return json({ error: "আসল AI চালু নেই: Cloudflare Worker Secrets-এ GEMINI_API_KEY যোগ করুন। Local Brain আলাদা Offline Mode হিসেবে কাজ করে।", aiConfigured: false }, 503, origin);
     const instructions = "You are My AI Agent, a Bengali-first personal assistant. Reply in the user's language. " + AGENTS[agent] +
       " Be honest about limitations. Ask confirmation before consequential actions. Do not facilitate gambling, betting, or real-money game automation.";
     try {
@@ -101,7 +114,19 @@ export default {
       let latestText = message;
       const attachment = body?.attachment;
       const latestParts = [{ text: latestText }];
-      if (attachment && typeof attachment.data === "string" && attachment.data.length > 0) {
+      if (attachment && Array.isArray(attachment.files)) {
+        let totalEncoded = 0;
+        if (attachment.files.length > 30) return json({ error: "একসাথে সর্বোচ্চ ৩০টি ছবি/PDF পাঠানো যাবে।" }, 413, origin);
+        for (const file of attachment.files) {
+          const mimeType = String(file?.mimeType || "");
+          const data = String(file?.data || "");
+          if (!(mimeType.startsWith("image/") || mimeType === "application/pdf")) return json({ error: "ছবি/PDF ফাইলের ধরন সমর্থিত নয়।" }, 415, origin);
+          if (!data) continue;
+          totalEncoded += data.length;
+          if (totalEncoded > 9500000) return json({ error: "ছবি/PDF গুলোর মোট AI upload size ৭ MB-এর বেশি। ছোট/কম ছবি নির্বাচন করুন।" }, 413, origin);
+          latestParts.push({ inline_data: { mime_type: mimeType, data } });
+        }
+      } else if (attachment && typeof attachment.data === "string" && attachment.data.length > 0) {
         const mimeType = String(attachment.mimeType || "");
         const allowedMime = mimeType.startsWith("image/") || mimeType === "application/pdf";
         if (!allowedMime) return json({ error: "এই ফাইলের ধরন সরাসরি AI-তে পাঠানো যাবে না।" }, 415, origin);
