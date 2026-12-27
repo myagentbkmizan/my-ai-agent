@@ -14,4 +14,12 @@ class GmailDraftValidatorTest {
         assertNull(GmailDraftValidator.validate("a@b.c", "x".repeat(201), "body"))
         assertNull(GmailDraftValidator.validate("a@b.c", "", "x".repeat(20_001)))
     }
+
+    @Test fun trimsRecipientAndSubjectButPreservesBodyText() {
+        val draft = GmailDraftValidator.validate(" user@example.com ", "  Subject  ", "  body  ")
+        assertEquals("user@example.com", draft?.recipient)
+        assertEquals("Subject", draft?.subject)
+        assertEquals("  body  ", draft?.body)
+    }
+
 }
