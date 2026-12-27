@@ -532,7 +532,7 @@ private fun AssistantScreen() {
             ModalDrawerSheet {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Icon(painterResource(id = R.drawable.ic_my_ai_agent), contentDescription = "My AI Agent logo", modifier = Modifier.padding(6.dp).size(32.dp))
+                        Icon(painterResource(id = R.drawable.ic_agent_mark), contentDescription = "My AI Agent logo", modifier = Modifier.padding(6.dp).size(32.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
@@ -575,6 +575,23 @@ private fun AssistantScreen() {
                 HorizontalDivider()
                 OutlinedButton(onClick = { brainExportLauncher.launch("my_ai_brain_export.json") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Export") }
                 OutlinedButton(onClick = { brainImportLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Import") }
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Text("Settings & Connection", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, label = { Text("AI Backend HTTPS URL") }, placeholder = { Text("https://your-server.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                Button(onClick = { prefs.edit().putString("endpoint", endpoint.trim()).apply(); status = "Backend URL সংরক্ষণ হয়েছে।" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Backend URL সংরক্ষণ") }
+                ExposedDropdownMenuBox(expanded = providerMenuExpanded, onExpandedChange = { providerMenuExpanded = !providerMenuExpanded }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    OutlinedTextField(value = "Local Brain (API ছাড়া)", onValueChange = {}, readOnly = true, label = { Text("AI Provider") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Local Brain (API ছাড়া)") }, onClick = { selectedProvider = "local"; prefs.edit().putString("ai_provider", "local").apply(); providerMenuExpanded = false; status = "API-বিহীন Local Mode চালু হয়েছে।" })
+                    }
+                }
+                Text(providerStatus, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
+                ListItem(headlineContent = { Text("“হ্যালো এআই” ওয়েক-ওয়ার্ড") }, supportingContent = { Text(if (wakeEnabled) "ব্যাকগ্রাউন্ডে শোনার চেষ্টা করছে" else "ব্যাকগ্রাউন্ড ভয়েস কমান্ড") }, trailingContent = {
+                    Switch(checked = wakeEnabled, onCheckedChange = { enabled ->
+                        if (enabled) { if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startWakeListening() else wakePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                        else { context.stopService(Intent(context, WakeWordService::class.java)); wakeEnabled = false; prefs.edit().putBoolean("wake_enabled", false).apply(); status = "ওয়েক-ওয়ার্ড বন্ধ।" }
+                    })
+                })
                 Text("এজেন্ট টুলস", modifier = Modifier.padding(18.dp), style = MaterialTheme.typography.titleSmall)
                 AgentCapabilityRegistry.all.forEach { capability ->
                     ListItem(headlineContent = { Text(capability.title) }, supportingContent = { Text(capability.note) }, leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) })
@@ -587,7 +604,7 @@ private fun AssistantScreen() {
         TopAppBar(title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Icon(painterResource(id = R.drawable.ic_my_ai_agent), contentDescription = "My AI Agent logo", modifier = Modifier.padding(5.dp).size(26.dp))
+                    Icon(painterResource(id = R.drawable.ic_agent_mark), contentDescription = "My AI Agent logo", modifier = Modifier.padding(5.dp).size(26.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 Column {
@@ -600,83 +617,21 @@ private fun AssistantScreen() {
                 Icon(Icons.Default.Menu, contentDescription = "চ্যাট তালিকা খুলুন")
             }
         }, actions = {
-            TextButton(onClick = {
-                voiceEnabled = !voiceEnabled
-                prefs.edit().putBoolean("voice_enabled", voiceEnabled).apply()
-                if (!voiceEnabled) tts?.stop()
-            }) { Text(if (voiceEnabled) "ভয়েস চালু" else "ভয়েস বন্ধ") }
-            TextButton(onClick = { tts?.stop() }) { Text("থামাও") }
+            IconButton(onClick = { currentChatId = conversationStore.startNewChat(); messages.clear(); messages.add(ChatMessage("নতুন চ্যাট শুরু হয়েছে। কী করতে পারি?", false)); sessions.clear(); sessions.addAll(conversationStore.sessions()) }) {
+                Icon(Icons.Default.Add, contentDescription = "নতুন চ্যাট")
+            }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    Text("“হ্যালো এআই” ওয়েক-ওয়ার্ড", fontWeight = FontWeight.SemiBold)
-                    Text(if (wakeEnabled) "মাইক্রোফোন শুনছে — নোটিফিকেশন থেকে বন্ধ করা যাবে" else "চালু করলে ব্যাকগ্রাউন্ডেও শোনার চেষ্টা করবে", style = MaterialTheme.typography.labelSmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }, false)) }) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Brain")
                 }
-                Switch(checked = wakeEnabled, onCheckedChange = { enabled ->
-                    if (enabled) {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            startWakeListening()
-                        } else wakePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    } else {
-                        context.stopService(Intent(context, WakeWordService::class.java))
-                        wakeEnabled = false
-                        prefs.edit().putBoolean("wake_enabled", false).apply()
-                        status = "ওয়েক-ওয়ার্ড বন্ধ।"
-                    }
-                })
+                FilterChip(selected = imageMode, onClick = { imageMode = !imageMode; if (imageMode) searchMode = false }, label = { Text("ছবি") })
+                FilterChip(selected = searchMode, onClick = { searchMode = !searchMode; if (searchMode) imageMode = false }, label = { Text("সার্চ") })
             }
-            OutlinedTextField(
-                value = endpoint, onValueChange = { endpoint = it; prefs.edit().putString("endpoint", it).apply() },
-                label = { Text("AI Backend HTTPS URL") },
-                placeholder = { Text("https://your-server.example.com") },
-                singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
-            ExposedDropdownMenuBox(
-                expanded = providerMenuExpanded,
-                onExpandedChange = { providerMenuExpanded = !providerMenuExpanded },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = when (selectedProvider) {
-                        "openai" -> "OpenAI"
-                        "anthropic" -> "Claude (Anthropic)"
-                        "deepseek" -> "DeepSeek"
-                        "groq" -> "Groq"
-                        "openrouter" -> "OpenRouter"
-                        "local" -> "Local Brain (API ছাড়া)"
-                        else -> "Gemini"
-                    },
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("AI Model Provider") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) },
-                    modifier = Modifier.menuAnchor().fillMaxWidth()
-                )
-                ExposedDropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
-                    listOf("local" to "Local Brain (API ছাড়া)").forEach { (id, label) ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = {
-                            selectedProvider = id
-                            prefs.edit().putString("ai_provider", id).apply()
-                            providerMenuExpanded = false
-                            status = if (id == "local") "API-বিহীন Local Mode চালু হয়েছে।" else "$label চালাতে API Key লাগবে।"
-                        })
-                    }
-                }
-            }
-            Text("Local Mode-এ কোনো AI API বা Cloudflare backend কল হয় না।", style = MaterialTheme.typography.labelSmall)
-            Text(providerStatus, style = MaterialTheme.typography.labelSmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }, false)) }) { Text("Brain") }
-                TextButton(onClick = { imageMode = !imageMode; if (imageMode) searchMode = false; status = if (imageMode) "ছবি তৈরির মোড" else "চ্যাট মোড" }) {
-                    Text(if (imageMode) "চ্যাট মোড" else "✦ ছবি তৈরি")
-                }
-                TextButton(onClick = { searchMode = !searchMode; if (searchMode) imageMode = false; status = if (searchMode) "ওয়েব সার্চ মোড" else "চ্যাট মোড" }) {
-                    Text(if (searchMode) "চ্যাট মোড" else "⌕ ওয়েব সার্চ")
-                }
-            }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
+
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(messages) { message ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
