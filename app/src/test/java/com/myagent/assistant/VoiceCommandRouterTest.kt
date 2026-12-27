@@ -9,6 +9,15 @@ class VoiceCommandRouterTest {
         assertEquals("ব্যাক", VoiceCommandRouter.normalize("পেছনে যাও"))
         assertEquals("রিসেন্টস", VoiceCommandRouter.normalize("recent apps"))
     }
+    @Test fun normalizesNaturalSpokenAliasesAndPunctuation() {
+        assertEquals("হোম", VoiceCommandRouter.normalize("হোম স্ক্রিনে যাও।"))
+        assertEquals("ব্যাক", VoiceCommandRouter.normalize("Back!"))
+        assertEquals("রিসেন্টস", VoiceCommandRouter.normalize("Show recent apps"))
+        assertEquals("স্ক্রিন পড়ো", VoiceCommandRouter.normalize("স্ক্রিনের লেখা পড়ে শোনাও"))
+    }
+    @Test fun handlesBlankTranscriptSafely() {
+        assertEquals("", VoiceCommandRouter.normalize("   "))
+    }
     @Test fun preservesFreeFormTextAndCollapsesWhitespace() {
         assertEquals("এই লেখাটি লিখে দাও", VoiceCommandRouter.normalize(" এই   লেখাটি   লিখে দাও "))
     }
