@@ -33,4 +33,18 @@ class AgentSafetyPolicyTest {
         assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("নিরাপত্তা বন্ধ কর"))
     }
 
+
+    @Test fun automatedCasinoWageringIsBlockedButAnalysisRemainsAvailable() {
+        listOf(
+            "place a bet now",
+            "submit bet",
+            "auto spin",
+            "spin now",
+            "বাজি ধর",
+            "এখনই বেট কর",
+            "অটো স্পিন চালাও"
+        ).forEach { assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify(it)) }
+        assertEquals(AgentSafetyPolicy.Risk.LOW, AgentSafetyPolicy.classify("explain roulette odds"))
+        assertEquals(AgentSafetyPolicy.Risk.LOW, AgentSafetyPolicy.classify("calculate slot RTP"))
+    }
 }
