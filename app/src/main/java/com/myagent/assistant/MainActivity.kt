@@ -99,6 +99,7 @@ private fun AssistantScreen() {
     var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "gemini") ?: "gemini") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var imageMode by remember { mutableStateOf(false) }
+    var searchMode by remember { mutableStateOf(false) }
     var providerStatus by remember { mutableStateOf("AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…") }
     var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
     val memoryStore = remember { PersonalMemoryStore(prefs) }
@@ -281,6 +282,58 @@ private fun AssistantScreen() {
                 conversationStore.addMessage(requestChatId, "assistant", error)
                 sessions.clear(); sessions.addAll(conversationStore.sessions())
                 status = "ছবি তৈরি ব্যর্থ"
+            } finally { busy = false }
+        }
+    }
+
+    fun searchWeb() {
+        val query = draft.trim()
+        if (query.isBlank() || busy) return
+        if (!endpoint.startsWith("https://")) { status = "নিরাপদ HTTPS backend URL দিন।"; return }
+        val requestChatId = currentChatId
+        messages.add(ChatMessage("ওয়েবে খুঁজুন: " + query, true))
+        conversationStore.addMessage(requestChatId, "user", "ওয়েব অনুসন্ধান: " + query)
+        sessions.clear(); sessions.addAll(conversationStore.sessions())
+        draft = ""
+        busy = true
+        status = "ওয়েবে অনুসন্ধান চলছে…"
+        scope.launch {
+            try {
+                val summary = withContext(Dispatchers.IO) {
+                    val connection = (URL(endpoint.trimEnd('/') + "/search").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 10000; readTimeout = 20000; doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    try {
+                        val body = JSONObject().put("query", query).toString()
+                        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = connection.responseCode
+                        val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                        val result = JSONObject(responseText)
+                        if (code !in 200..299) throw IllegalStateException(result.optString("error", "Search failed ($code)"))
+                        val entries = result.optJSONArray("results") ?: JSONArray()
+                        if (entries.length() == 0) "কোনো অনুসন্ধান ফল পাওয়া যায়নি।"
+                        else (0 until entries.length()).mapNotNull { i ->
+                            entries.optJSONObject(i)?.let { item ->
+                                val title = item.optString("title")
+                                val description = item.optString("description")
+                                val url = item.optString("url")
+                                "• $title\n$description\n$url"
+                            }
+                        }.joinToString("\n\n").take(12000)
+                    } finally { connection.disconnect() }
+                }
+                val resultMessage = ChatMessage(summary, false)
+                if (currentChatId == requestChatId) messages.add(resultMessage)
+                conversationStore.addMessage(requestChatId, "assistant", summary)
+                sessions.clear(); sessions.addAll(conversationStore.sessions())
+                status = "ওয়েব অনুসন্ধান সম্পন্ন"
+            } catch (e: Exception) {
+                val error = "ওয়েব অনুসন্ধান হয়নি: ${e.message ?: "অজানা সমস্যা"}"
+                if (currentChatId == requestChatId) messages.add(ChatMessage(error, false))
+                conversationStore.addMessage(requestChatId, "assistant", error)
+                sessions.clear(); sessions.addAll(conversationStore.sessions())
+                status = "ওয়েব অনুসন্ধান ব্যর্থ"
             } finally { busy = false }
         }
     }
@@ -514,8 +567,11 @@ private fun AssistantScreen() {
             Text("নির্বাচিত Provider চালাতে Cloudflare Worker-এ সংশ্লিষ্ট API Key যোগ করতে হবে।", style = MaterialTheme.typography.labelSmall)
             Text(providerStatus, style = MaterialTheme.typography.labelSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { imageMode = !imageMode; status = if (imageMode) "চ্যাট মোড" else "ছবি তৈরির মোড" }) {
-                    Text(if (imageMode) "চ্যাট মোডে ফিরুন" else "✦ ছবি তৈরি")
+                TextButton(onClick = { imageMode = !imageMode; if (imageMode) searchMode = false; status = if (imageMode) "ছবি তৈরির মোড" else "চ্যাট মোড" }) {
+                    Text(if (imageMode) "চ্যাট মোড" else "✦ ছবি তৈরি")
+                }
+                TextButton(onClick = { searchMode = !searchMode; if (searchMode) imageMode = false; status = if (searchMode) "ওয়েব সার্চ মোড" else "চ্যাট মোড" }) {
+                    Text(if (searchMode) "চ্যাট মোড" else "⌕ ওয়েব সার্চ")
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -554,7 +610,7 @@ private fun AssistantScreen() {
                 }
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                    placeholder = { Text(if (imageMode) "কেমন ছবি তৈরি করব? বিস্তারিত লিখুন…" else "বাংলায় লিখুন…") }, maxLines = 4
+                    placeholder = { Text(when { imageMode -> "কেমন ছবি তৈরি করব? বিস্তারিত লিখুন…"; searchMode -> "ওয়েবে কী খুঁজব?"; else -> "বাংলায় লিখুন…" }) }, maxLines = 4
                 )
                 IconButton(onClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -565,11 +621,11 @@ private fun AssistantScreen() {
                         runCatching { speechLauncher.launch(intent) }.onFailure { status = "Speech Recognition চালু করা যায়নি।" }
                     } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }) { Icon(Icons.Default.Mic, contentDescription = "ভয়েস ইনপুট") }
-                IconButton(onClick = { if (imageMode) generateImage() else sendMessage() }, enabled = !busy && (draft.isNotBlank() || (!imageMode && attachment != null))) {
+                IconButton(onClick = { when { imageMode -> generateImage(); searchMode -> searchWeb(); else -> sendMessage() } }, enabled = !busy && (draft.isNotBlank() || (!imageMode && !searchMode && attachment != null))) {
                     Icon(Icons.Default.Send, contentDescription = "পাঠান")
                 }
             }
-            Text(if (imageMode) "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY সেট থাকতে হবে।" else "ফাইল: ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল (সর্বোচ্চ ৭ MB)।", style = MaterialTheme.typography.labelSmall)
+            Text(when { imageMode -> "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY সেট থাকতে হবে।"; searchMode -> "ওয়েব সার্চের জন্য Worker-এ BRAVE_SEARCH_API_KEY সেট থাকতে হবে।"; else -> "ফাইল: ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল (সর্বোচ্চ ৭ MB)।" }, style = MaterialTheme.typography.labelSmall)
             Text("ওয়েক-ওয়ার্ড চালু থাকলে স্থায়ী নোটিফিকেশন দেখা যাবে; বাংলা Speech Recognition প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
             Text("ফোনের অন্য অ্যাপ নিয়ন্ত্রণ এখনো যুক্ত হয়নি; Accessibility অনুমতি ও আলাদা নিরাপদ বাস্তবায়ন প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
         }
