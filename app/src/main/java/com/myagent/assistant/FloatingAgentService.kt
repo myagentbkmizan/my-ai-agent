@@ -198,6 +198,10 @@ class FloatingAgentService : Service() {
     private fun handleLocalCommand(command: String): String? {
         val value = command.trim()
         val normalized = value.lowercase(java.util.Locale.ROOT)
+        if (normalized in setOf("নতুন কাজ শুরু করো", "নতুন টাস্ক শুরু করো", "begin task", "start new task")) {
+            actionController.beginTask()
+            return "নতুন কাজ শুরু হয়েছে। সর্বোচ্চ ২০টি অ্যাকশন করা যাবে; প্রতিটি ফলাফল আলাদাভাবে যাচাই করুন।"
+        }
         if (normalized in setOf("কাজ বন্ধ করো", "বন্ধ হও", "stop agent", "stop automation")) {
             actionController.stop()
             return "চলমান স্বয়ংক্রিয় অ্যাকশন বন্ধ করার নির্দেশ দেওয়া হয়েছে।"
@@ -212,7 +216,6 @@ class FloatingAgentService : Service() {
         }
         val click = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(value)
         if (click != null) {
-            actionController.beginTask()
             val result = actionController.clickVisibleText(click.groupValues[1].trim())
             return result.message
         }
@@ -221,28 +224,22 @@ class FloatingAgentService : Service() {
             if (!AgentAccessibilityService.isEnabled()) {
                 return "ফোনের Accessibility অনুমতি চালু নেই। আগে সেটি চালু করুন।"
             }
-            actionController.beginTask()
             val result = actionController.typeText(type.groupValues[1].trim())
             return result.message
         }
         if (normalized in setOf("নিচে স্ক্রল করো", "স্ক্রল করো", "scroll down")) {
-            actionController.beginTask()
             return actionController.scroll(true).message
         }
         if (normalized in setOf("উপরে স্ক্রল করো", "scroll up")) {
-            actionController.beginTask()
             return actionController.scroll(false).message
         }
         if (normalized in setOf("পেছনে যাও", "ব্যাক করো", "go back")) {
-            actionController.beginTask()
             return actionController.back().message
         }
         if (normalized in setOf("হোমে যাও", "হোম স্ক্রিনে যাও", "go home", "home")) {
-            actionController.beginTask()
             return actionController.goHome().message
         }
         if (normalized in setOf("সাম্প্রতিক অ্যাপ দেখাও", "রিসেন্ট অ্যাপ খোলো", "recent apps", "open recents")) {
-            actionController.beginTask()
             return actionController.openRecents().message
         }
         val verify = Regex("^(?:যাচাই করো|লেখা যাচাই করো|verify)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(value)
