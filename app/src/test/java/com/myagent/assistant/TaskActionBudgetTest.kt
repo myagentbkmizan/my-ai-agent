@@ -37,13 +37,15 @@ class TaskActionBudgetTest {
     @Test
     fun concurrentCommandsCannotExceedTheLimit() {
         val limit = 20
+        val workerCount = 8
+        val submittedCommands = 40
         val budget = TaskActionBudget(limit)
         val accepted = AtomicInteger(0)
-        val ready = CountDownLatch(40)
+        val ready = CountDownLatch(workerCount)
         val start = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(8)
+        val pool = Executors.newFixedThreadPool(workerCount)
 
-        repeat(40) {
+        repeat(submittedCommands) {
             pool.execute {
                 ready.countDown()
                 start.await()
@@ -51,6 +53,7 @@ class TaskActionBudgetTest {
             }
         }
 
+        // Only the fixed pool's active workers can reach the start gate at once.
         assertTrue("Worker threads did not become ready in time", ready.await(5, TimeUnit.SECONDS))
         start.countDown()
         pool.shutdown()
