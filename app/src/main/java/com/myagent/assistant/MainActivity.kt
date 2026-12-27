@@ -810,7 +810,11 @@ private fun AssistantScreen() {
             return
         }
         val basePrompt = if (file != null && file.extractedText.isNotBlank()) {
-            (text.ifBlank { "সংযুক্ত ফাইলটি পড়ে বিশ্লেষণ করো।" } + "\\n\\nসংযুক্ত ফাইল: " + file.name + "\\n" + file.extractedText)
+            val documentQuery = text.ifBlank { "সংযুক্ত ফাইলটি পড়ে বিশ্লেষণ করো।" }
+            val relevantChunks = DocumentTextIndex.search(file.extractedText, documentQuery, maxResults = 5, maxChars = 2500)
+                .ifEmpty { DocumentTextIndex.chunk(file.extractedText, maxChars = 2500).take(3) }
+            val selectedDocumentText = relevantChunks.joinToString("\\n\\n") { "[অংশ ${it.index + 1}]\\n${it.text}" }.take(12000)
+            documentQuery + "\\n\\nসংযুক্ত ফাইল: " + file.name + "\\n" + selectedDocumentText
         } else if (file != null) {
             text.ifBlank { "সংযুক্ত ফাইলটি বিশ্লেষণ করো: " + file.name }
         } else text
