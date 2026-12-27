@@ -124,8 +124,7 @@ class AgentAccessibilityService : AccessibilityService() {
                     val bounds = android.graphics.Rect()
                     node.getBoundsInScreen(bounds)
                     if (label.isNotBlank() || node.isClickable || node.isEditable || node.isScrollable) {
-                        val identity = node.viewIdResourceName?.takeIf { it.isNotBlank() }
-                            ?: "${node.className}:${bounds.flattenToString()}"
+                        val identity = "${node.viewIdResourceName.orEmpty()}|${node.className}|${bounds.flattenToString()}"
                         elements += ScreenElement(
                             id = identity,
                             label = label.take(240),
