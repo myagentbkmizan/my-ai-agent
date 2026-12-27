@@ -1,3 +1,4 @@
+import { buildPlan, localReply } from "./brain.js";
 // Cloudflare Workers entry point for My AI Agent API.
 const MODEL = "gemini-3.8-flash";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
@@ -6,7 +7,9 @@ const AGENTS = {
   phone: "You are the Phone Assistant. Help with Android tasks. Actual device actions are only possible through an explicitly enabled Android Accessibility service and user confirmation. Never claim you controlled the phone.",
   browser: "You are the Browser Agent. Help plan web research and analyze information the user supplies. Do not claim live browsing unless a browser integration is connected.",
   voice: "You are the Voice Agent. Write natural, concise Bengali-friendly responses suitable for speech.",
-  workflow: "You are the Workflow Agent. Break tasks into safe steps. Ask for confirmation before consequential actions."
+  workflow: "You are the Workflow Agent. Break tasks into safe steps. Ask for confirmation before consequential actions.",
+  file: "You are the File Agent. Analyze user-provided files carefully and explain limitations.",
+  developer: "You are the Developer Agent. Help inspect code, plan safe changes, and never claim changes were deployed unless verified."
 };
 function chooseAgent(message) {
   const s = message.toLowerCase();
@@ -30,16 +33,18 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "gemini", model: MODEL, fallbackModel: FALLBACK_MODEL, aiConfigured: Boolean(env.GEMINI_API_KEY) }, 200, origin);
-    if (request.method === "GET" && url.pathname === "/agents") return json({ agents: Object.keys(AGENTS) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "hybrid", brain: "my-ai-hybrid-v1", languageModel: env.GEMINI_API_KEY ? "gemini-optional" : "local-only", model: MODEL, fallbackModel: FALLBACK_MODEL, aiConfigured: Boolean(env.GEMINI_API_KEY) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/agents") return json({ brain: "my-ai-hybrid-v1", agents: Object.keys(AGENTS) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/brain") return json({ name: "My AI Hybrid Brain", version: 1, modules: ["intent-analysis", "task-planner", "agent-router", "local-fallback"], languageModelOptional: true }, 200, origin);
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "Not found" }, 404, origin);
-    if (!env.GEMINI_API_KEY) return json({ error: "Cloudflare Worker secret GEMINI_API_KEY is missing.", secretPresent: false }, 503, origin);
     let body;
     try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
     const message = String(body?.message || "").trim();
     if (!message) return json({ error: "বার্তা লিখুন।" }, 400, origin);
     if (message.length > 50000) return json({ error: "বার্তা/ফাইলের লেখা অনেক বড়।" }, 413, origin);
-    const agent = chooseAgent(message);
+    const plan = buildPlan(message);
+    const agent = plan.analysis.agent || chooseAgent(message);
+    if (!env.GEMINI_API_KEY) return json({ reply: localReply(message), agent, plan, brain: "my-ai-hybrid-v1", mode: "local-only" }, 200, origin);
     const instructions = "You are My AI Agent, a Bengali-first personal assistant. Reply in the user's language. " + AGENTS[agent] +
       " Be honest about limitations. Ask confirmation before consequential actions. Do not facilitate gambling, betting, or real-money game automation.";
     try {
@@ -103,7 +108,7 @@ export default {
       }
       const reply = result?.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
       if (!reply) return json({ error: "AI কোনো উত্তর দেয়নি।", model: usedModel }, 502, origin);
-      return json({ reply, agent, model: usedModel }, 200, origin);
+      return json({ reply, agent, model: usedModel, plan, brain: "my-ai-hybrid-v1", mode: "hybrid" }, 200, origin);
     } catch (error) {
       console.error("Worker error", error);
       return json({ error: "AI অনুরোধ সম্পন্ন হয়নি।" }, 500, origin);
