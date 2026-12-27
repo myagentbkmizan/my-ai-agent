@@ -22,4 +22,4 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Compile Kotlin without building an APK
-        run: gradle :app:compileDebugKotlin
+        run: gradle :app:compileDebugKotlin :app:testDebugUnitTest
