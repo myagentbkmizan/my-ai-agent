@@ -40,6 +40,28 @@ export default {
     if (request.method === "GET" && url.pathname === "/agents") return json({ brain: "my-ai-hybrid-v1", agents: Object.keys(AGENTS) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/models") return json({ defaultProvider: "gemini", providers: listProviders(env) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/capabilities") return json({ agents: Object.keys(AGENTS), capabilities: { chat: true, multiProvider: true, fileTextAnalysis: true, imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY), imageGeneration: Boolean(env.OPENAI_API_KEY), webSearch: Boolean(env.BRAVE_SEARCH_API_KEY), androidControl: false, scheduledAutomation: false, localPersonalMemory: true }, providers: listProviders(env) }, 200, origin);
+    if (request.method === "POST" && url.pathname === "/search") {
+      if (!env.BRAVE_SEARCH_API_KEY) return json({ error: "Web search is not configured. Add BRAVE_SEARCH_API_KEY as a Cloudflare Worker secret." }, 503, origin);
+      let searchBody;
+      try { searchBody = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
+      const query = String(searchBody?.query || "").trim();
+      if (!query) return json({ error: "সার্চের বিষয় লিখুন।" }, 400, origin);
+      if (query.length > 500) return json({ error: "সার্চের বিষয় ৫০০ অক্ষরের মধ্যে রাখুন।" }, 413, origin);
+      try {
+        const response = await fetch("https://api.search.brave.com/res/v1/web/search?q=" + encodeURIComponent(query) + "&count=8", {
+          headers: { "Accept": "application/json", "X-Subscription-Token": env.BRAVE_SEARCH_API_KEY },
+          signal: AbortSignal.timeout(15000)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) return json({ error: "Search provider error (" + response.status + ")." }, 502, origin);
+        const results = (result?.web?.results || []).slice(0, 8).map(item => ({
+          title: String(item.title || "").slice(0, 300),
+          url: String(item.url || ""),
+          description: String(item.description || "").slice(0, 800)
+        }));
+        return json({ query, results, provider: "brave" }, 200, origin);
+      } catch (error) { return json({ error: String(error.message || "Web search failed").slice(0, 300) }, 504, origin); }
+    }
     if (request.method === "POST" && url.pathname === "/image") {
       if (!env.OPENAI_API_KEY) return json({ error: "Image generation is not configured. Add OPENAI_API_KEY as a Cloudflare Worker secret." }, 503, origin);
       let imageBody;
