@@ -25,6 +25,9 @@ object DesignStudioEngine {
     )
 
     fun toJson(document: DesignDocument): String {
+        require(DesignDocumentPolicy.isValid(document)) {
+            "Design document-এর canvas, background বা layer তথ্য বৈধ নয়।"
+        }
         val layers = JSONArray()
         document.layers.forEach { layer ->
             layers.put(JSONObject().put("type", layer.type).put("text", layer.text)
