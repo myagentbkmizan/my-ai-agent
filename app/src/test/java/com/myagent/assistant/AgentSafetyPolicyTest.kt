@@ -26,4 +26,11 @@ class AgentSafetyPolicyTest {
         assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify(""))
         assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("steal password"))
     }
+
+    @Test fun credentialExfiltrationVariantsRemainBlocked() {
+        assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("exfiltrate data"))
+        assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("keylogger"))
+        assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("নিরাপত্তা বন্ধ কর"))
+    }
+
 }
