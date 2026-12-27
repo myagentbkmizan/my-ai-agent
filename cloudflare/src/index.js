@@ -131,7 +131,7 @@ export default {
         }
         if (response.ok) break;
         // Try the lighter model if the primary model is unavailable, overloaded, or denied.
-        if (model === MODEL && [403, 404, 429, 503].includes(response.status)) continue;
+        if (model === MODEL && [403, 404, 429, 503, 504].includes(response.status)) continue;
         break;
       }
 
