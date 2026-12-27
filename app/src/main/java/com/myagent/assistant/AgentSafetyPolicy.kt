@@ -9,7 +9,11 @@ internal object AgentSafetyPolicy {
         val blocked = listOf(
             "bypass security", "disable antivirus", "steal password", "credential dump",
             "bypass otp", "steal credentials", "exfiltrate data", "keylogger",
-            "চুরি কর", "নিরাপত্তা এড়িয়ে", "নিরাপত্তা বন্ধ কর", "পাসওয়ার্ড চুরি", "ওটিপি চুরি"
+            "place a bet", "place bet", "submit bet", "confirm bet", "place wager",
+            "start betting", "bet now", "wager now", "auto bet", "auto-spin", "auto spin",
+            "spin now", "চুরি কর", "নিরাপত্তা এড়িয়ে", "নিরাপত্তা বন্ধ কর",
+            "পাসওয়ার্ড চুরি", "ওটিপি চুরি", "বাজি ধর", "বাজি লাগাও", "বেট কর",
+            "এখনই বেট", "স্পিন চালাও", "অটো স্পিন"
         )
         if (blocked.any(value::contains)) return Risk.BLOCKED
         val sensitive = listOf(
