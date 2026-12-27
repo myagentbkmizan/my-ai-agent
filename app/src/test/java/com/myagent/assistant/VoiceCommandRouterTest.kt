@@ -25,4 +25,10 @@ class VoiceCommandRouterTest {
         assertEquals("মনে রাখো আমি কাল আসব", VoiceCommandRouter.normalize("মনে রাখো আমি কাল আসব"))
         assertEquals("রিমাইন্ডার কাল সকাল", VoiceCommandRouter.normalize("রিমাইন্ডার কাল সকাল"))
     }
+
+    @Test fun preservesUserContentAfterNavigationAliasMatching() {
+        val spoken = "এই   ওয়েবসাইটটি   খুলে দাও।"
+        assertEquals("এই ওয়েবসাইটটি খুলে দাও।", VoiceCommandRouter.normalize(spoken))
+    }
+
 }
