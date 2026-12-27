@@ -201,15 +201,6 @@ private fun AssistantScreen() {
         }
     }
 
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-            projectFolderUri = uri.toString()
-            prefs.edit().putString("project_folder_uri", projectFolderUri).apply()
-            status = "কোড Workspace ফোল্ডার সংযুক্ত হয়েছে।"
-        }
-    }
-
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) draft = spoken
@@ -349,7 +340,7 @@ private fun AssistantScreen() {
         }
     }
 
-    fun processReminderCommand(text: String): String? {\n        val clean = text.trim()\n        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) {\n            val items = taskEngine.list()\n            return if (items.isEmpty()) "এখন কোনো সক্রিয় রিমাইন্ডার নেই।" else items.joinToString("\\n") { "• ${it.title} — ${java.time.Instant.ofEpochMilli(it.triggerAt).atZone(ZoneId.systemDefault()).toLocalDateTime()}" }\n        }\n        val match = Regex("^(?:রিমাইন্ডার|remind me)\\\\s*[:：]?\\\\s*(\\\\d{4}-\\\\d{2}-\\\\d{2}\\\\s+\\\\d{2}:\\\\d{2})\\\\s*[|｜-]\\\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean) ?: return null\n        return try {\n            val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))\n            val alarmAt = date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()\n            val saved = taskEngine.schedule(match.groupValues[2], alarmAt)\n            if (saved == null) "রিমাইন্ডারের সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার ফোনে সংরক্ষণ হয়েছে: ${saved.title} — ${date}"\n        } catch (_: Exception) { "তারিখের ফরম্যাট ঠিক হয়নি। এভাবে লিখুন: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }\n    }\n\n    fun processAccessibilityCommand(text: String): String? {
+    fun processAccessibilityCommand(text: String): String? {
         val value = text.trim().lowercase(Locale.ROOT)
         if (value in setOf("হোম", "home", "হোমে যাও")) return if (AgentAccessibilityService.goHome()) "Home নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
         if (value in setOf("ব্যাক", "back", "পেছনে যাও")) return if (AgentAccessibilityService.goBack()) "Back নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
@@ -539,10 +530,11 @@ private fun AssistantScreen() {
                     Spacer(Modifier.width(8.dp))
                     Text("নতুন চ্যাট")
                 }
-                OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (AgentAccessibilityService.isEnabled()) "ফোন নিয়ন্ত্রণ চালু" else "Accessibility চালু করুন") }\n                OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (projectFolderUri == null) "কোড ফোল্ডার নির্বাচন" else "কোড Workspace খুলুন") }\n                OutlinedButton(onClick = {\n                    val template = DesignStudioEngine.templates().first()\n                    val document = DesignStudioEngine.toJson(template)\n                    messages.add(ChatMessage("Design Studio টেমপ্লেট: ${template.title}\\n$document", false))\n                    conversationStore.addMessage(currentChatId, "assistant", "Design Studio টেমপ্লেট ${template.title} তৈরি হয়েছে।\\n$document")\n                    status = "লোকাল ডিজাইন ডকুমেন্ট তৈরি হয়েছে"\n                }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Design Studio টেমপ্লেট") }\n                OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Accessibility সেটিংস খুলুন") }
+                OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (AgentAccessibilityService.isEnabled()) "ফোন নিয়ন্ত্রণ চালু" else "Accessibility সেটিংস খুলুন") }
                 OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (projectFolderUri == null) "কোড ফোল্ডার নির্বাচন" else "কোড Workspace পরিবর্তন") }
                 OutlinedButton(onClick = { val template = DesignStudioEngine.templates().first(); val json = DesignStudioEngine.toJson(template); val filename = "design_${template.id}_${System.currentTimeMillis()}.json"; context.openFileOutput(filename, android.content.Context.MODE_PRIVATE).use { it.write(json.toByteArray(Charsets.UTF_8)) }; messages.add(ChatMessage("Design Studio ডকুমেন্ট তৈরি: $filename\\n$json", false)); conversationStore.addMessage(currentChatId, "assistant", "Design Studio ডকুমেন্ট তৈরি: $filename"); status = "Design template saved" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Design Studio টেমপ্লেট তৈরি") }
                 Text("সাম্প্রতিক চ্যাট", modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+, modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
                 sessions.forEach { session ->
                     NavigationDrawerItem(
                         label = { Text(session.title, maxLines = 1) },
