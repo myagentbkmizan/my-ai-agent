@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -294,7 +295,7 @@ private fun AssistantScreen() {
             ModalDrawerSheet {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = "My AI Agent logo", modifier = Modifier.padding(10.dp).size(28.dp))
+                        Icon(painterResource(id = R.drawable.ic_my_ai_agent), contentDescription = "My AI Agent logo", modifier = Modifier.padding(6.dp).size(32.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
@@ -344,7 +345,7 @@ private fun AssistantScreen() {
         TopAppBar(title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = "My AI Agent logo", modifier = Modifier.padding(7.dp).size(22.dp))
+                    Icon(painterResource(id = R.drawable.ic_my_ai_agent), contentDescription = "My AI Agent logo", modifier = Modifier.padding(5.dp).size(26.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 Column {
