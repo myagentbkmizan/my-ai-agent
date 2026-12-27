@@ -53,6 +53,60 @@ class AgentAccessibilityService : AccessibilityService() {
             return output.toString().take(maxChars)
         }
 
+        fun clickVisibleText(target: String): Boolean {
+            val service = active ?: return false
+            val root = service.rootInActiveWindow ?: return false
+            val needle = target.trim().lowercase(java.util.Locale.ROOT)
+            if (needle.isBlank()) return false
+            fun click(node: AccessibilityNodeInfo?): Boolean {
+                if (node == null) return false
+                val label = listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").lowercase(java.util.Locale.ROOT)
+                if (label.contains(needle) && node.isVisibleToUser && node.isEnabled) {
+                    var candidate: AccessibilityNodeInfo? = node
+                    while (candidate != null) {
+                        if (candidate.isClickable && candidate.isEnabled && candidate.isVisibleToUser) {
+                            return candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        }
+                        candidate = candidate.parent
+                    }
+                }
+                for (i in 0 until node.childCount) if (click(node.getChild(i))) return true
+                return false
+            }
+            return click(root)
+        }
+
+        fun scrollActiveWindow(forward: Boolean = true): Boolean {
+            val root = active?.rootInActiveWindow ?: return false
+            fun scroll(node: AccessibilityNodeInfo?): Boolean {
+                if (node == null) return false
+                if (node.isVisibleToUser && node.isScrollable) {
+                    val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                    if (node.performAction(action)) return true
+                }
+                for (i in 0 until node.childCount) if (scroll(node.getChild(i))) return true
+                return false
+            }
+            return scroll(root)
+        }
+
+        fun visibleControls(maxItems: Int = 80): List<String> {
+            val root = active?.rootInActiveWindow ?: return emptyList()
+            val found = mutableListOf<String>()
+            fun visit(node: AccessibilityNodeInfo?, depth: Int) {
+                if (node == null || depth > 14 || found.size >= maxItems) return
+                val label = listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").trim()
+                if (node.isVisibleToUser && label.isNotBlank()) {
+                    val bounds = android.graphics.Rect()
+                    node.getBoundsInScreen(bounds)
+                    found.add("${if (node.isClickable) "[ক্লিকযোগ্য] " else ""}${label.take(120)} @ ${bounds.centerX()},${bounds.centerY()}")
+                }
+                for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1)
+            }
+            visit(root, 0)
+            return found
+        }
+
         fun typeIntoFocusedField(text: String): Boolean {
             val service = active ?: return false
             val node = service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
