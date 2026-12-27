@@ -11,10 +11,30 @@ import java.util.Locale
  */
 class PersonalMemoryStore(private val prefs: SharedPreferences) {
     companion object {
+        private const val LEGACY_FACTS_KEY = "personal_memory"
         private const val FACTS_KEY = "personal_memory_v2"
         private const val HISTORY_KEY = "personal_chat_history"
         private const val MAX_FACTS = 100
         private const val MAX_HISTORY = 100
+    }
+
+    init { migrateLegacyFacts() }
+
+    @Synchronized
+    private fun migrateLegacyFacts() {
+        if (prefs.contains(FACTS_KEY) || !prefs.contains(LEGACY_FACTS_KEY)) return
+        val legacy = runCatching { JSONArray(prefs.getString(LEGACY_FACTS_KEY, "[]") ?: "[]") }.getOrElse { JSONArray() }
+        val migrated = JSONArray()
+        for (i in 0 until legacy.length()) {
+            val value = legacy.optString(i).trim()
+            if (value.isNotBlank()) migrated.put(JSONObject()
+                .put("text", value.take(600))
+                .put("createdAt", System.currentTimeMillis())
+                .put("updatedAt", System.currentTimeMillis())
+                .put("category", categorize(value)))
+        }
+        while (migrated.length() > MAX_FACTS) migrated.remove(0)
+        prefs.edit().putString(FACTS_KEY, migrated.toString()).remove(LEGACY_FACTS_KEY).apply()
     }
 
     @Synchronized
@@ -62,12 +82,22 @@ class PersonalMemoryStore(private val prefs: SharedPreferences) {
         }.joinToString("\n")
     }
 
-    fun context(): String {
+    fun context(query: String = ""): String {
         val facts = readFacts()
         if (facts.length() == 0) return ""
-        return (0 until facts.length()).mapNotNull { i ->
-            facts.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }
-        }.joinToString("\n") { "• $it" }.take(8000)
+        val queryTerms = query.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 2 }.toSet()
+        val ranked = (0 until facts.length()).mapNotNull { i ->
+            facts.optJSONObject(i)?.let { item ->
+                val value = item.optString("text").takeIf { it.isNotBlank() } ?: return@let null
+                val terms = value.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).toSet()
+                val score = if (queryTerms.isEmpty()) 0 else queryTerms.count { it in terms }
+                Triple(value, score, item.optLong("updatedAt", item.optLong("createdAt")))
+            }
+        }
+        val selected = if (queryTerms.isEmpty()) ranked.takeLast(8)
+            else ranked.filter { it.second > 0 }.sortedWith(compareByDescending<Triple<String, Int, Long>> { it.second }.thenByDescending { it.third }).take(8)
+        return selected.joinToString("\n") { "• ${it.first}" }.take(4000)
     }
 
     @Synchronized
