@@ -1,7 +1,7 @@
 package com.myagent.assistant
 
 /** Tracks explicit task execution; a later step cannot start before verification. */
-class TaskExecutionState(private val plan: AutonomousTaskPlanner.Plan) {
+internal class TaskExecutionState(private val plan: AutonomousTaskPlanner.Plan) {
     enum class Status { PENDING, RUNNING, VERIFIED, FAILED, BLOCKED, CANCELLED }
     data class StepState(
         val index: Int,
