@@ -119,8 +119,11 @@ private fun AssistantScreen() {
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://my-ai-agent-api.asifkhanmubin70.workers.dev") ?: "https://my-ai-agent-api.asifkhanmubin70.workers.dev") }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("API-বিহীন Local Brain প্রস্তুত।") }
-    var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "gemini") ?: "gemini") }
+    var status by remember { mutableStateOf("মুনতাসীর প্রস্তুত। AI সংযোগ যাচাই হচ্ছে…") }
+    var selectedProvider by remember {
+        val migrationNeeded = prefs.getInt("provider_migration_version", 0) < 1
+        mutableStateOf(if (migrationNeeded) "gemini" else (prefs.getString("ai_provider", "gemini") ?: "gemini"))
+    }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var imageMode by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
@@ -150,6 +153,12 @@ private fun AssistantScreen() {
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
+
+    LaunchedEffect(Unit) {
+        if (prefs.getInt("provider_migration_version", 0) < 1) {
+            prefs.edit().putInt("provider_migration_version", 1).putString("ai_provider", selectedProvider).apply()
+        }
+    }
 
     LaunchedEffect(endpoint) {
         providerStatus = "Cloudflare AI সংযোগ যাচাই হচ্ছে…"
@@ -239,7 +248,6 @@ private fun AssistantScreen() {
                     val textParts = mutableListOf<String>()
                     val modelFiles = JSONArray()
                     var modelPayloadBytes = 0
-                    var hasImage = false
                     for (uri in uris) {
                         val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "attachment"
                         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
@@ -254,7 +262,6 @@ private fun AssistantScreen() {
                         if(ext in setOf("docx","xlsx","zip") && extracted.isBlank()) throw IllegalStateException("$name ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
                         if(extracted.isBlank() && !mime.startsWith("image/") && mime!="application/pdf") throw IllegalStateException("$name ফাইলের ধরন সমর্থিত নয়।")
                         if(mime.startsWith("image/")) {
-                            hasImage = true
                             val compressed = compressImageForAi(bytes)
                             modelPayloadBytes += compressed.size
                             if (modelPayloadBytes > 7 * 1024 * 1024) throw IllegalStateException("ছবিগুলো ফোনে ১০০ MB পর্যন্ত রাখা যাবে, তবে এক AI অনুরোধে পাঠানোর জন্য ছবির মোট সাইজ ৭ MB-এর মধ্যে রাখুন।")
