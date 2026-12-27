@@ -24,17 +24,39 @@ internal object BrowserUrlResolver {
         if (host.matches(Regex("[0-9.]+")) && !isCanonicalIpv4(host)) return true
         if (host.startsWith("0x") || host.split(".").any { it.startsWith("0x") }) return true
         if (isPrivateIpv4(host)) return true
-        if (host.contains(':')) {
-            val normalized = host.substringBefore('%')
-            val mappedIpv4 = normalized.substringAfterLast(':', "")
-            if (normalized.startsWith("::ffff:", true) && isPrivateIpv4(mappedIpv4)) return true
-            return normalized == "::1" || normalized == "::" ||
-                normalized.startsWith("fc", true) || normalized.startsWith("fd", true) ||
-                normalized.startsWith("fe8", true) || normalized.startsWith("fe9", true) ||
-                normalized.startsWith("fea", true) || normalized.startsWith("feb", true)
-        }
+        if (host.contains(':')) return isPrivateIpv6(host.substringBefore('%'))
         return false
     }
+
+    /** Parses only an IPv6 literal; no hostname lookup is performed for colon-containing input. */
+    private fun isPrivateIpv6(host: String): Boolean {
+        val address = runCatching { java.net.InetAddress.getByName(host) }.getOrNull() ?: return true
+        val bytes = address.address
+        if (bytes.size == 4) return isPrivateIpv4(bytes.joinToString(".") { (it.toInt() and 0xff).toString() })
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress) return true
+        if (bytes.size != 16) return true
+        val first = bytes[0].toInt() and 0xff
+        val second = bytes[1].toInt() and 0xff
+        if ((first and 0xfe) == 0xfc || (first == 0xfe && (second and 0xc0) == 0x80) ||
+            (first == 0xfe && (second and 0xc0) == 0xc0)) return true
+
+        val mappedIpv4 = bytes.take(10).all { it.toInt() == 0 } &&
+            bytes[10].toInt() == -1 && bytes[11].toInt() == -1
+        if (mappedIpv4 && isPrivateIpv4(ipv4Text(bytes, 12))) return true
+
+        // 6to4 and the well-known NAT64 prefix can embed private IPv4 destinations.
+        if (first == 0x20 && second == 0x02 && isPrivateIpv4(ipv4Text(bytes, 2))) return true
+        val nat64Prefix = byteArrayOf(0x00, 0x64, 0xff.toByte(), 0x9b.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)
+        if (bytes.copyOfRange(0, 12).contentEquals(nat64Prefix) && isPrivateIpv4(ipv4Text(bytes, 12))) return true
+
+        // Teredo embeds a client IPv4 address in inverted form; block the tunnel prefix.
+        if (first == 0x20 && second == 0x01 && bytes[2].toInt() == 0 && bytes[3].toInt() == 0) return true
+        return false
+    }
+
+    private fun ipv4Text(bytes: ByteArray, offset: Int): String =
+        (offset until offset + 4).joinToString(".") { (bytes[it].toInt() and 0xff).toString() }
 
     private fun isCanonicalIpv4(host: String): Boolean {
         val parts = host.split(".")
