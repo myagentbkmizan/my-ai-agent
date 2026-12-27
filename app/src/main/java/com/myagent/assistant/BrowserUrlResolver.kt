@@ -20,22 +20,28 @@ internal object BrowserUrlResolver {
         if (host == "localhost" || host.endsWith(".localhost") ||
             host.endsWith(".local") || host.endsWith(".internal")) return true
         val octets = host.split(".").mapNotNull { it.toIntOrNull() }
-        if (octets.size == 4 && octets.all { it in 0..255 }) {
-            val a = octets[0]
-            val b = octets[1]
-            return a == 0 || a == 10 || a == 127 ||
-                (a == 169 && b == 254) ||
-                (a == 172 && b in 16..31) ||
-                (a == 192 && b == 168) ||
-                (a == 100 && b in 64..127)
-        }
+        if (isPrivateIpv4(host)) return true
         if (host.contains(':')) {
-            val normalized = host.substringAfter('%').let { if (it == host) host else host.substringBefore('%') }
+            val normalized = host.substringBefore('%')
+            val mappedIpv4 = normalized.substringAfterLast(':', "")
+            if (normalized.startsWith("::ffff:", true) && isPrivateIpv4(mappedIpv4)) return true
             return normalized == "::1" || normalized == "::" ||
                 normalized.startsWith("fc", true) || normalized.startsWith("fd", true) ||
                 normalized.startsWith("fe8", true) || normalized.startsWith("fe9", true) ||
                 normalized.startsWith("fea", true) || normalized.startsWith("feb", true)
         }
         return false
+    }
+
+    private fun isPrivateIpv4(host: String): Boolean {
+        val octets = host.split(".").mapNotNull { it.toIntOrNull() }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+        val a = octets[0]
+        val b = octets[1]
+        return a == 0 || a == 10 || a == 127 ||
+            (a == 169 && b == 254) ||
+            (a == 172 && b in 16..31) ||
+            (a == 192 && b == 168) ||
+            (a == 100 && b in 64..127)
     }
 }
