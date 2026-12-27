@@ -132,6 +132,7 @@ private fun AssistantScreen() {
     var searchMode by remember { mutableStateOf(false) }
     var providerStatus by remember { mutableStateOf("AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…") }
     var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
+    var generatedFileBytes by remember { mutableStateOf<ByteArray?>(null) }
     val memoryStore = remember { PersonalMemoryStore(prefs) }
     val hybridBrain = remember { HybridBrainEngine(prefs) }
     val personalBrain = remember { PersonalBrainOrchestrator() }
@@ -235,6 +236,29 @@ private fun AssistantScreen() {
         }
     }
 
+    val excelExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val bytes = generatedFileBytes ?: throw IllegalStateException("Excel ডেটা পাওয়া যায়নি।")
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Excel ফাইল লেখা যায়নি।")
+            status = "বাস্তব XLSX ফাইল তৈরি ও সংরক্ষণ হয়েছে।"
+        }.onFailure { status = "Excel সংরক্ষণ ব্যর্থ: \${it.message}" }
+        generatedFileBytes = null
+    }
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val bytes = generatedFileBytes ?: throw IllegalStateException("PDF ডেটা পাওয়া যায়নি।")
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("PDF ফাইল লেখা যায়নি।")
+            status = "বাস্তব PDF ফাইল তৈরি ও সংরক্ষণ হয়েছে।"
+        }.onFailure { status = "PDF সংরক্ষণ ব্যর্থ: \${it.message}" }
+        generatedFileBytes = null
+    }
+
     val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startWakeListening()
         else status = "ওয়েক-ওয়ার্ডের জন্য মাইক্রোফোন অনুমতি প্রয়োজন।"
@@ -302,6 +326,25 @@ private fun AssistantScreen() {
             }
             runCatching { speechLauncher.launch(intent) }.onFailure { status = "এই ডিভাইসে Speech Recognition পাওয়া যায়নি।" }
         } else status = "ভয়েস ব্যবহারের জন্য মাইক্রোফোন অনুমতি প্রয়োজন।"
+    }
+
+    fun processFileCreationCommand(text: String): String? {
+        val excel = Regex("^(?:এক্সেল|excel) তৈরি করো?\\s*[:：]\\s*([\\s\\S]+)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
+        if (excel != null) {
+            val rows = excel.groupValues[1].lines().filter { it.isNotBlank() }.map { line ->
+                line.split("|").map { it.trim() }
+            }
+            generatedFileBytes = ExcelFileEngine.createWorkbook(rows)
+            excelExportLauncher.launch("Muntasir_\${System.currentTimeMillis()}.xlsx")
+            return "Excel Workbook তৈরি হয়েছে। এখন ফাইল সংরক্ষণের জায়গা নির্বাচন করুন। প্রতিটি Row নতুন লাইনে এবং Column | চিহ্ন দিয়ে আলাদা করুন।"
+        }
+        val pdf = Regex("^(?:পিডিএফ|pdf) তৈরি করো?\\s*[:：]\\s*([\\s\\S]+)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
+        if (pdf != null) {
+            generatedFileBytes = PdfFileEngine.createPdf(context, pdf.groupValues[1], "মুনতাসীরের PDF")
+            pdfExportLauncher.launch("Muntasir_\${System.currentTimeMillis()}.pdf")
+            return "PDF তৈরি হয়েছে। এখন ফাইল সংরক্ষণের জায়গা নির্বাচন করুন।"
+        }
+        return null
     }
 
     fun processMemoryCommand(text: String): String? {
@@ -494,6 +537,19 @@ private fun AssistantScreen() {
         val text = draft.trim()
         val file = attachment
         if ((text.isEmpty() && file == null) || busy) return
+        if (file == null) {
+            val fileReply = processFileCreationCommand(text)
+            if (fileReply != null) {
+                messages.add(ChatMessage(text, true))
+                messages.add(ChatMessage(muntasirGreeting(fileReply), false))
+                conversationStore.addMessage(currentChatId, "user", text)
+                conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(fileReply))
+                sessions.clear(); sessions.addAll(conversationStore.sessions())
+                draft = ""
+                status = "লোকাল ফাইল ইঞ্জিন চালু"
+                return
+            }
+        }
         if (file == null) {
             val imageIntent = Regex("((ছবি|ইমেজ|image|poster|পোস্টার).*(তৈরি|বানাও|আঁক|generate|create))|((তৈরি|বানাও|আঁক|generate|create).*(ছবি|ইমেজ|image|poster|পোস্টার))", RegexOption.IGNORE_CASE).containsMatchIn(text)
             val searchIntent = Regex("(সার্চ কর|সার্চ করে|ওয়েবে খোঁজ|ওয়েবে খোঁজ|ইন্টারনেটে খোঁজ|খুঁজে দাও|খুঁজে বের কর|অনলাইনে খুঁজ|search (the )?web|search online|look up online)", RegexOption.IGNORE_CASE).containsMatchIn(text)
