@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
+import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -37,6 +39,46 @@ class AgentAccessibilityService : AccessibilityService() {
                 .addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(80, 1500)))
                 .build()
             return service.dispatchGesture(gesture, null, null)
+        }
+
+        /**
+         * Captures the current display only after the user explicitly requests it.
+         * Android 11+ Accessibility screenshot API; secure windows may be blank/blocked.
+         */
+        fun captureScreen(callback: (Bitmap?, String?) -> Unit): Boolean {
+            val service = active ?: return false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                callback(null, "এই Android সংস্করণে Accessibility screenshot API নেই।")
+                return false
+            }
+            return try {
+                service.takeScreenshot(
+                    android.view.Display.DEFAULT_DISPLAY,
+                    service.mainExecutor,
+                    object : TakeScreenshotCallback {
+                        override fun onSuccess(result: ScreenshotResult) {
+                            val buffer = result.hardwareBuffer
+                            try {
+                                val hardwareBitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                                val softwareBitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                                hardwareBitmap?.recycle()
+                                callback(softwareBitmap, if (softwareBitmap == null) "স্ক্রিনশট তৈরি করা যায়নি।" else null)
+                            } catch (error: Exception) {
+                                callback(null, "স্ক্রিনশট প্রসেস করা যায়নি: ${error.message ?: "অজানা ত্রুটি"}")
+                            } finally {
+                                buffer.close()
+                            }
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            callback(null, "Android স্ক্রিনশট নিতে দেয়নি (error $errorCode)। Secure screen বা অনুমতি সীমাবদ্ধতা হতে পারে।")
+                        }
+                    }
+                )
+            } catch (error: Exception) {
+                callback(null, "স্ক্রিনশট শুরু করা যায়নি: ${error.message ?: "অজানা ত্রুটি"}")
+                false
+            }
         }
 
         fun activeScreenText(maxChars: Int = 5000): String {
