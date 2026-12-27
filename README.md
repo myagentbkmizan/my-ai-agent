@@ -1,28 +1,45 @@
-# My AI Agent
+# Muntasir (মুনতাসীর)
 
-Bengali-first Android assistant with a Cloudflare Worker + Gemini backend.
+Bengali-first Android personal AI assistant with a Cloudflare Worker backend.
 
-## Existing Cloudflare backend
+## Core connection
 - Worker: `my-ai-agent-api`
 - URL: `https://my-ai-agent-api.asifkhanmubin70.workers.dev`
-- Secret required in Worker settings: `GEMINI_API_KEY`
-- Endpoints: `GET /health`, `GET /agents`, `POST /chat`
+- Default chat provider: Google Gemini
+- Required Worker secret for real AI chat: `GEMINI_API_KEY`
+- App startup checks `GET /health` and displays whether Gemini is configured.
+- Provider selection is saved; Local Brain is an explicit offline fallback, not the default.
 
-## Deploy Worker from this repository
-1. Open the existing Worker in Cloudflare Dashboard.
-2. Open **Edit code**.
-3. Replace the Worker source with `cloudflare/src/index.js`.
-4. Click **Deploy**.
-5. In Worker **Settings → Variables and Secrets**, verify the secret `GEMINI_API_KEY` exists. Do not paste it into GitHub or Android.
-6. Test `https://my-ai-agent-api.asifkhanmubin70.workers.dev/health`. It should return `ok: true` and `aiConfigured: true`.
+## Worker routes
+- `GET /health` — separate readiness flags for Gemini, image generation, and web search.
+- `GET /models`, `GET /agents`, `GET /capabilities`
+- `POST /chat` — Gemini or another configured provider.
+- `POST /image` — OpenAI image generation.
+- `POST /search` — Brave search, summarized by Gemini when configured.
 
-The existing secret is not modified by deploying code. If it is missing, add it as a Secret in Cloudflare.
+## Required/optional Cloudflare secrets
+Add secrets in Cloudflare Dashboard → Workers & Pages → `my-ai-agent-api` → Settings → Variables and Secrets.
+- `GEMINI_API_KEY` — required for real AI chat, image/PDF understanding, and AI search summaries.
+- `BRAVE_SEARCH_API_KEY` — required for live web search.
+- `OPENAI_API_KEY` — required for image generation.
+- Optional chat providers: `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`.
 
-## Android app
-Open in Android Studio with JDK 17, sync Gradle, and build. The app connects to the Worker URL over HTTPS. Voice input uses Android speech recognition; spoken answers use Android TextToSpeech.
+Never put provider keys in Android source code or GitHub.
 
-## Agent roles
-Coordinator, Phone Assistant, Browser, Voice, and Workflow roles are routed by the Worker. The Android Accessibility service is a separate opt-in capability; browser live automation requires a connected browser tool.
+## Deploy the Worker
+The Worker uses multiple source modules (`src/index.js`, `src/brain.js`, and `src/providers.js`). Deploy the complete `cloudflare/` project using Wrangler from that directory, or deploy all modules through Cloudflare's multi-file editor. Deploying only `index.js` without its imported modules will fail.
+```sh
+cd cloudflare
+npx wrangler login
+npx wrangler deploy
+```
+After deployment, test `/health`. The response should report `geminiConfigured: true`, `imageConfigured: true`, and `searchConfigured: true` only when the respective secrets exist.
 
-## Limits and safety
-The phone agent does not provide unrestricted device control. Cross-app actions require explicit Accessibility permission and user confirmation. Do not automate gambling, betting, or real-money gameplay. Keep provider keys in Cloudflare secrets.
+## Android file uploads
+- Select up to 30 files, with a combined local selection limit of 100 MB.
+- Images are resized and JPEG-compressed before model upload.
+- A single AI request currently sends at most 7 MB of compressed image/PDF content; text files are extracted and added to the prompt.
+- Local Brain supports rule-based offline replies and saved personal memory. It is not a ChatGPT-level offline language model.
+
+## Build policy
+The automatic Android workflow performs Kotlin compilation only; it does not assemble or publish an APK. APK creation is a separate, explicit step.
