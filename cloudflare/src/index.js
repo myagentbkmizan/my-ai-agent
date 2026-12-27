@@ -71,8 +71,15 @@ export default {
       });
       const result = await response.json();
       if (!response.ok) {
+        const providerMessage = String(result?.error?.message || "No details returned by Gemini").slice(0, 350);
         console.error("Gemini API error", response.status, JSON.stringify(result).slice(0, 1200));
-        return json({ error: "AI provider request failed.", providerStatus: response.status }, 502, origin);
+        let hint = "Gemini API request failed.";
+        if (response.status === 400) hint = "Gemini rejected the request or API key configuration (HTTP 400).";
+        else if (response.status === 401 || response.status === 403) hint = "Gemini API key is invalid, restricted, or does not have API access (HTTP " + response.status + ").";
+        else if (response.status === 404) hint = "Gemini model or API endpoint was not found (HTTP 404).";
+        else if (response.status === 429) hint = "Gemini API quota or rate limit exceeded (HTTP 429).";
+        else if (response.status >= 500) hint = "Google Gemini service is temporarily unavailable (HTTP " + response.status + ").";
+        return json({ error: hint, providerStatus: response.status, providerMessage }, 502, origin);
       }
       const reply = result?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
       if (!reply) return json({ error: "AI কোনো উত্তর দেয়নি।" }, 502, origin);
