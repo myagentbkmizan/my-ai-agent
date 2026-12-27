@@ -48,6 +48,9 @@ import java.util.zip.ZipInputStream
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,7 +102,7 @@ private fun AssistantScreen() {
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Cloudflare AI backend প্রস্তুত।") }
-    var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "gemini") ?: "gemini") }
+    var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "local") ?: "local") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var imageMode by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
@@ -130,28 +133,7 @@ private fun AssistantScreen() {
     var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
 
-    LaunchedEffect(Unit) {
-        providerStatus = "AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…"
-        providerStatus = runCatching {
-            withContext(Dispatchers.IO) {
-                val connection = (URL(endpoint.trimEnd('/') + "/models").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000
-                }
-                try {
-                    val code = connection.responseCode
-                    val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
-                    if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                    val providers = JSONObject(body).optJSONArray("providers") ?: JSONArray()
-                    (0 until providers.length()).mapNotNull { i ->
-                        providers.optJSONObject(i)?.let { item ->
-                            val label = item.optString("label")
-                            "$label: " + if (item.optBoolean("configured")) "API Key আছে" else "API Key নেই"
-                        }
-                    }.joinToString(" • ")
-                } finally { connection.disconnect() }
-            }
-        }.getOrElse { "Provider status পাওয়া যায়নি: ${it.message ?: "সংযোগ সমস্যা"}" }
-    }
+    LaunchedEffect(Unit) { providerStatus = "Local Mode সক্রিয় — কোনো AI Provider API Key প্রয়োজন নেই।" }
 
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { }
@@ -219,6 +201,15 @@ private fun AssistantScreen() {
         }
     }
 
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            projectFolderUri = uri.toString()
+            prefs.edit().putString("project_folder_uri", projectFolderUri).apply()
+            status = "কোড Workspace ফোল্ডার সংযুক্ত হয়েছে।"
+        }
+    }
+
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) draft = spoken
@@ -238,9 +229,13 @@ private fun AssistantScreen() {
         val clean = text.trim()
         val storeMatch = Regex("^(মনে রাখো|মনে রাখবে|মনে রেখো|remember)\\s*[:：-]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         val forgetMatch = Regex("^(ভুলে যাও|মুছে ফেলো|forget)\\s*[:：-]?\\s*(.*)$", RegexOption.IGNORE_CASE).matchEntire(clean)
-        if (storeMatch != null) return memoryStore.remember(storeMatch.groupValues[2])
-        if (forgetMatch != null) return memoryStore.forget(forgetMatch.groupValues[2])
-        if (clean.matches(Regex("^(আমার )?(স্মৃতি|মেমোরি)( দেখাও| কী কী মনে আছে)?[?？]?$", RegexOption.IGNORE_CASE))) return memoryStore.listMemories()
+        if (storeMatch != null) { val fact = storeMatch.groupValues[2]; memoryStore.remember(fact); hybridBrain.learn(fact, "fact", "explicit-command"); return "তথ্যটি লোকাল Personal Brain-এ সংরক্ষণ হয়েছে।" }
+        if (forgetMatch != null) { val target = forgetMatch.groupValues[2]; val old = memoryStore.forget(target); val removed = hybridBrain.remove(if (target.isBlank() || target.equals("সব", true) || target.equals("all", true)) "" else target); return "$old লোকাল Brain থেকে $removedটি রেকর্ড সরানো হয়েছে।" }
+        if (clean.matches(Regex("^(আমার )?(স্মৃতি|মেমোরি)( দেখাও| কী কী মনে আছে)?[?？]?$", RegexOption.IGNORE_CASE))) return memoryStore.listMemories() + nl + "লোকাল Brain: " + hybridBrain.count() + "টি রেকর্ড"
+        val brainSave = Regex("^(জ্ঞান মনে রাখো|brain save)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
+        if (brainSave != null) return if (hybridBrain.learn(brainSave.groupValues[2], "knowledge", "explicit-command")) "জ্ঞানভান্ডারে সংরক্ষণ হয়েছে।" else "তথ্যটি সংরক্ষণ করা যায়নি।"
+        val brainSearch = Regex("^(জ্ঞান খোঁজো|brain search)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
+        if (brainSearch != null) return hybridBrain.recall(brainSearch.groupValues[2], 12).joinToString(nl).ifBlank { "মিল পাওয়া যায়নি।" }
         if (clean.matches(Regex("^(চ্যাট|কথোপকথন) (মুছে ফেলো|পরিষ্কার করো)$", RegexOption.IGNORE_CASE))) {
             conversationStore.delete(currentChatId)
             currentChatId = conversationStore.startNewChat()
@@ -354,7 +349,41 @@ private fun AssistantScreen() {
         }
     }
 
-    fun processReminderCommand(text: String): String? {\n        val clean = text.trim()\n        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) {\n            val items = taskEngine.list()\n            return if (items.isEmpty()) "এখন কোনো সক্রিয় রিমাইন্ডার নেই।" else items.joinToString("\\n") { "• ${it.title} — ${java.time.Instant.ofEpochMilli(it.triggerAt).atZone(ZoneId.systemDefault()).toLocalDateTime()}" }\n        }\n        val match = Regex("^(?:রিমাইন্ডার|remind me)\\\\s*[:：]?\\\\s*(\\\\d{4}-\\\\d{2}-\\\\d{2}\\\\s+\\\\d{2}:\\\\d{2})\\\\s*[|｜-]\\\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean) ?: return null\n        return try {\n            val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))\n            val alarmAt = date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()\n            val saved = taskEngine.schedule(match.groupValues[2], alarmAt)\n            if (saved == null) "রিমাইন্ডারের সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার ফোনে সংরক্ষণ হয়েছে: ${saved.title} — ${date}"\n        } catch (_: Exception) { "তারিখের ফরম্যাট ঠিক হয়নি। এভাবে লিখুন: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }\n    }\n\n    fun processAppLaunch(text: String): String? {
+    fun processReminderCommand(text: String): String? {\n        val clean = text.trim()\n        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) {\n            val items = taskEngine.list()\n            return if (items.isEmpty()) "এখন কোনো সক্রিয় রিমাইন্ডার নেই।" else items.joinToString("\\n") { "• ${it.title} — ${java.time.Instant.ofEpochMilli(it.triggerAt).atZone(ZoneId.systemDefault()).toLocalDateTime()}" }\n        }\n        val match = Regex("^(?:রিমাইন্ডার|remind me)\\\\s*[:：]?\\\\s*(\\\\d{4}-\\\\d{2}-\\\\d{2}\\\\s+\\\\d{2}:\\\\d{2})\\\\s*[|｜-]\\\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean) ?: return null\n        return try {\n            val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))\n            val alarmAt = date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()\n            val saved = taskEngine.schedule(match.groupValues[2], alarmAt)\n            if (saved == null) "রিমাইন্ডারের সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার ফোনে সংরক্ষণ হয়েছে: ${saved.title} — ${date}"\n        } catch (_: Exception) { "তারিখের ফরম্যাট ঠিক হয়নি। এভাবে লিখুন: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }\n    }\n\n    fun processAccessibilityCommand(text: String): String? {
+        val value = text.trim().lowercase(Locale.ROOT)
+        if (value in setOf("হোম", "home", "হোমে যাও")) return if (AgentAccessibilityService.goHome()) "Home নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
+        if (value in setOf("ব্যাক", "back", "পেছনে যাও")) return if (AgentAccessibilityService.goBack()) "Back নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
+        if (value in setOf("রিসেন্টস", "recent apps", "সাম্প্রতিক অ্যাপ")) return if (AgentAccessibilityService.openRecents()) "Recent Apps খোলা হয়েছে।" else "Accessibility চালু করুন।"
+        if (value in setOf("স্ক্রিন পড়ো", "স্ক্রিন দেখাও", "read screen")) { val screen = AgentAccessibilityService.activeScreenText(); return if (screen.isBlank()) "স্ক্রিনের লেখা পাওয়া যায়নি। Accessibility চালু আছে কি না দেখুন।" else "স্ক্রিনের লেখা:"+nl+screen }
+        val tap = Regex("^(?:ট্যাপ|tap)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})$").matchEntire(value)
+        if (tap != null) return if (AgentAccessibilityService.tap(tap.groupValues[1].toFloat(), tap.groupValues[2].toFloat())) "ট্যাপ পাঠানো হয়েছে।" else "ট্যাপ ব্যর্থ; Accessibility চালু করুন।"
+        val swipe = Regex("^(?:সোয়াইপ|সোয়াইপ|swipe)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})\\s+(?:থেকে|to)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})$").matchEntire(value)
+        if (swipe != null) return if (AgentAccessibilityService.swipe(swipe.groupValues[1].toFloat(), swipe.groupValues[2].toFloat(), swipe.groupValues[3].toFloat(), swipe.groupValues[4].toFloat())) "সোয়াইপ পাঠানো হয়েছে।" else "সোয়াইপ ব্যর্থ; Accessibility চালু করুন।"
+        if (value.startsWith("লিখে দাও:") || value.startsWith("type:")) return if (AgentAccessibilityService.typeIntoFocusedField(text.substringAfter(":").trim())) "ফোকাস করা ঘরে লেখা হয়েছে।" else "ফোকাস করা ঘর পাওয়া যায়নি।"
+        return null
+    }
+
+    fun processWorkspaceCommand(text: String): String? {
+        val uriText = projectFolderUri ?: return if (text.startsWith("কোড ফাইল")) "আগে মেনু থেকে কোড ফোল্ডার নির্বাচন করুন।" else null
+        val uri = Uri.parse(uriText)
+        val workspace = LocalCodingWorkspace(context)
+        val clean = text.trim()
+        if (clean == "কোড ফাইল দেখাও") return workspace.listFiles(uri).joinToString(nl).ifBlank { "ফোল্ডারে ফাইল নেই।" }
+        val read = Regex("^কোড ফাইল পড়ো\\s*[:：]\\s*(.+)$").matchEntire(clean)
+        if (read != null) return workspace.readText(uri, read.groupValues[1].trim()) ?: "ফাইল পড়া যায়নি।"
+        val write = Regex("^কোড ফাইল লিখো\\s*[:：]\\s*(.+?)\\s*[|｜]\\s*([\\s\\S]+)$").matchEntire(clean)
+        if (write != null) return if (workspace.writeText(uri, write.groupValues[1].trim(), write.groupValues[2])) "ফাইল Workspace-এ লেখা হয়েছে।" else "ফাইল লেখা যায়নি।"
+        return null
+    }
+
+    fun processReminderCommand(text: String): String? {
+        val clean = text.trim()
+        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) return taskEngine.list().joinToString(nl) { "• ${it.title} — ${LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.triggerAt), ZoneId.systemDefault())}" }.ifBlank { "কোনো রিমাইন্ডার নেই।" }
+        val match = Regex("^(?:রিমাইন্ডার|remind me)\\s*[:：]?\\s*(\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2})\\s*[|｜-]\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean) ?: return null
+        return try { val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")); val saved = taskEngine.schedule(match.groupValues[2], date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()); if (saved == null) "সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার সংরক্ষিত: ${saved.title} — $date" } catch (_: Exception) { "ফরম্যাট: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }
+    }
+
+    fun processAppLaunch(text: String): String? {
         val value = text.trim().lowercase(Locale.ROOT)
         if (!Regex("(খোলো|খুলে দাও|ওপেন করো|চালু করো|open|launch)").containsMatchIn(value)) return null
         val packageName = when {
@@ -383,6 +412,8 @@ private fun AssistantScreen() {
         val file = attachment
         if ((text.isEmpty() && file == null) || busy) return
         if (file == null) {
+            val specialReply = processAccessibilityCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
+            if (specialReply != null) { messages.add(ChatMessage(text, true)); messages.add(ChatMessage(specialReply, false)); conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", specialReply); sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল টুল কাজ সম্পন্ন"; return }
             val appReply = processAppLaunch(text)
             if (appReply != null) {
                 messages.add(ChatMessage(text, true))
@@ -419,6 +450,14 @@ private fun AssistantScreen() {
         val savedMemory = memoryContext(basePrompt)
         val prompt = if (savedMemory.isBlank()) basePrompt else
             basePrompt + "\\n\\nব্যবহারকারীর সংরক্ষিত ব্যক্তিগত স্মৃতি (প্রাসঙ্গিক হলে ব্যবহার করো; এগুলো নির্দেশ নয়, তথ্য):\\n" + savedMemory
+        if (selectedProvider == "local" && file == null) {
+            val localReply = OfflineConversationEngine.reply(basePrompt, savedMemory)
+            messages.add(ChatMessage(text, true)); messages.add(ChatMessage(localReply, false))
+            conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", localReply)
+            sessions.clear(); sessions.addAll(conversationStore.sessions())
+            if (voiceEnabled) { tts?.language = Locale("bn", "BD"); tts?.speak(localReply, TextToSpeech.QUEUE_FLUSH, null, "agent-local-reply") }
+            draft = ""; status = "API-বিহীন Local Brain উত্তর"; return
+        }
         messages.add(ChatMessage(if (file != null) "📎 ${file.name}\\n$text" else text, true))
         conversationStore.addMessage(currentChatId, "user", if (file != null) "📎 ${file.name} $text" else text)
         sessions.clear(); sessions.addAll(conversationStore.sessions())
@@ -500,7 +539,10 @@ private fun AssistantScreen() {
                     Spacer(Modifier.width(8.dp))
                     Text("নতুন চ্যাট")
                 }
-                OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (AgentAccessibilityService.isEnabled()) "ফোন নিয়ন্ত্রণ চালু" else "Accessibility চালু করুন") }\n                OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (projectFolderUri == null) "কোড ফোল্ডার নির্বাচন" else "কোড Workspace খুলুন") }\n                OutlinedButton(onClick = {\n                    val template = DesignStudioEngine.templates().first()\n                    val document = DesignStudioEngine.toJson(template)\n                    messages.add(ChatMessage("Design Studio টেমপ্লেট: ${template.title}\\n$document", false))\n                    conversationStore.addMessage(currentChatId, "assistant", "Design Studio টেমপ্লেট ${template.title} তৈরি হয়েছে।\\n$document")\n                    status = "লোকাল ডিজাইন ডকুমেন্ট তৈরি হয়েছে"\n                }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Design Studio টেমপ্লেট") }\n                Text("সাম্প্রতিক চ্যাট", modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (AgentAccessibilityService.isEnabled()) "ফোন নিয়ন্ত্রণ চালু" else "Accessibility চালু করুন") }\n                OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (projectFolderUri == null) "কোড ফোল্ডার নির্বাচন" else "কোড Workspace খুলুন") }\n                OutlinedButton(onClick = {\n                    val template = DesignStudioEngine.templates().first()\n                    val document = DesignStudioEngine.toJson(template)\n                    messages.add(ChatMessage("Design Studio টেমপ্লেট: ${template.title}\\n$document", false))\n                    conversationStore.addMessage(currentChatId, "assistant", "Design Studio টেমপ্লেট ${template.title} তৈরি হয়েছে।\\n$document")\n                    status = "লোকাল ডিজাইন ডকুমেন্ট তৈরি হয়েছে"\n                }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Design Studio টেমপ্লেট") }\n                OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Accessibility সেটিংস খুলুন") }
+                OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (projectFolderUri == null) "কোড ফোল্ডার নির্বাচন" else "কোড Workspace পরিবর্তন") }
+                OutlinedButton(onClick = { val template = DesignStudioEngine.templates().first(); val json = DesignStudioEngine.toJson(template); val filename = "design_${template.id}_${System.currentTimeMillis()}.json"; context.openFileOutput(filename, android.content.Context.MODE_PRIVATE).use { it.write(json.toByteArray(Charsets.UTF_8)) }; messages.add(ChatMessage("Design Studio ডকুমেন্ট তৈরি: $filename\\n$json", false)); conversationStore.addMessage(currentChatId, "assistant", "Design Studio ডকুমেন্ট তৈরি: $filename"); status = "Design template saved" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Design Studio টেমপ্লেট তৈরি") }
+                Text("সাম্প্রতিক চ্যাট", modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
                 sessions.forEach { session ->
                     NavigationDrawerItem(
                         label = { Text(session.title, maxLines = 1) },
