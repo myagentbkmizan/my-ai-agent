@@ -488,6 +488,12 @@ private fun AssistantScreen() {
         val file = attachment
         if ((text.isEmpty() && file == null) || busy) return
         if (file == null) {
+            val imageIntent = Regex("((ছবি|ইমেজ|image|poster|পোস্টার).*(তৈরি|বানাও|আঁক|generate|create))|((তৈরি|বানাও|আঁক|generate|create).*(ছবি|ইমেজ|image|poster|পোস্টার))", RegexOption.IGNORE_CASE).containsMatchIn(text)
+            val searchIntent = Regex("(সার্চ কর|সার্চ করে|ওয়েবে খোঁজ|ওয়েবে খোঁজ|ইন্টারনেটে খোঁজ|খুঁজে দাও|খুঁজে বের কর|অনলাইনে খুঁজ|search (the )?web|search online|look up online)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+            if (imageIntent) { generateImage(); return }
+            if (searchIntent) { searchWeb(); return }
+        }
+        if (file == null) {
             val specialReply = processAccessibilityCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
             if (specialReply != null) { messages.add(ChatMessage(text, true)); messages.add(ChatMessage(muntasirGreeting(specialReply), false)); conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(specialReply)); sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল টুল কাজ সম্পন্ন"; return }
             val appReply = processAppLaunch(text)
