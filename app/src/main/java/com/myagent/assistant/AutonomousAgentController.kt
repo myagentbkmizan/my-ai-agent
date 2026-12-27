@@ -84,7 +84,9 @@ class AutonomousAgentController {
     }
 
     fun clickVisibleText(label: String): ActionResult {
-        val risk = AgentSafetyPolicy.classify(label)
+        val risk = AgentSafetyPolicy.classify(
+            AgentAccessibilityService.activeScreenText(2000) + " " + label
+        )
         if (risk != AgentSafetyPolicy.Risk.LOW) {
             return ActionResult(
                 false,
@@ -136,15 +138,15 @@ class AutonomousAgentController {
         AgentAccessibilityService.scrollActiveWindow(forward)
     }
 
-    fun back(): ActionResult = perform("back") {
+    fun back(): ActionResult = perform("back", AgentAccessibilityService.activeScreenText(2000)) {
         AgentAccessibilityService.goBack()
     }
 
-    fun goHome(): ActionResult = perform("home") {
+    fun goHome(): ActionResult = perform("home", AgentAccessibilityService.activeScreenText(2000)) {
         AgentAccessibilityService.goHome()
     }
 
-    fun openRecents(): ActionResult = perform("recents") {
+    fun openRecents(): ActionResult = perform("recents", AgentAccessibilityService.activeScreenText(2000)) {
         AgentAccessibilityService.openRecents()
     }
 
