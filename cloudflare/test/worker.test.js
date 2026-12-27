@@ -70,3 +70,24 @@ test("Gemini image route returns generated image bytes", async (t) => {
   assert.equal(body.mimeType, "image/png");
   assert.equal(body.image, "aGVsbG8=");
 });
+
+
+test("search endpoint rejects oversized JSON before provider access", async () => {
+  const request = new Request("https://worker.test/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: "x".repeat(40_000) })
+  });
+  const response = await worker.fetch(request, { BRAVE_SEARCH_API_KEY: "test-key" });
+  assert.equal(response.status, 413);
+});
+
+test("image endpoint rejects oversized JSON before provider access", async () => {
+  const request = new Request("https://worker.test/image", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "x".repeat(20_000) })
+  });
+  const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+  assert.equal(response.status, 413);
+});
