@@ -573,6 +573,47 @@ private fun AssistantScreen() {
         }
     }
 
+    fun processBrowserCommand(text: String): String? {
+        val match = Regex("^(?:গেম খোলো|ক্রোমে খোলো|ওয়েবসাইট খোলো|ওয়েবসাইট খোলো|open url|open website)\\s*[:：]?\\s*(https?://\\S+|[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}\\S*)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
+            ?: return null
+        val raw = match.groupValues[1].trim().trimEnd('।', '.', ',', ')')
+        val uri = runCatching { Uri.parse(if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw") }.getOrNull()
+            ?: return "ওয়েব ঠিকানাটি সঠিক নয়।"
+        if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) return "শুধু বৈধ HTTP/HTTPS ওয়েব ঠিকানা খোলা যাবে।"
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val chromeIntent = Intent(intent).setPackage("com.android.chrome")
+            if (context.packageManager.resolveActivity(chromeIntent, 0) != null) context.startActivity(chromeIntent)
+            else context.startActivity(intent)
+            "Chrome/ডিফল্ট ব্রাউজারে ওয়েবসাইট খোলার নির্দেশ পাঠানো হয়েছে। এরপর স্ক্রিনে যা দেখা যাচ্ছে তা পড়তে বলুন: “স্ক্রিন বিশ্লেষণ করো”।"
+        } catch (e: Exception) {
+            "ওয়েবসাইট খোলা যায়নি: ${e.message ?: "ব্রাউজার পাওয়া যায়নি"}"
+        }
+    }
+
+    fun processGameAnalysisCommand(text: String): String? {
+        val clean = text.trim()
+        val match = Regex("^(?:স্লট )?গেম বিশ্লেষণ\\s+RTP\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\\s+(?:বাজি|bet)\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\\s+(?:স্পিন|spins?)\\s*[:=]?\\s*(\\d+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
+        if (match != null) {
+            return runCatching {
+                val report = SlotGameAnalysis.calculate(match.groupValues[1].toDouble(), match.groupValues[2].toDouble(), match.groupValues[3].toInt())
+                SlotGameAnalysis.format(report)
+            }.getOrElse { "গেম বিশ্লেষণ করা যায়নি: ${it.message}" }
+        }
+        if (clean.equals("গেম স্ক্রিন বিশ্লেষণ", true) || clean.equals("স্লট গেম বিশ্লেষণ", true)) {
+            val observation = autonomousController.observe()
+            if (!observation.accessibilityEnabled) return "গেম স্ক্রিনের লেখা পড়তে Android Accessibility চালু করুন।"
+            val screen = observation.screenText
+            if (screen.isBlank()) return "এই গেমের স্ক্রিন থেকে পাঠযোগ্য লেখা পাওয়া যায়নি। এখনো ছবি দেখে বোঝার Vision যুক্ত হয়নি।"
+            val hints = listOf("RTP", "paytable", "pay table", "wild", "scatter", "bonus", "balance", "bet", "spin")
+                .filter { screen.contains(it, ignoreCase = true) }
+            return "স্ক্রিনে পাওয়া লেখা:\\n" + screen.take(6000) +
+                "\\n\\nসম্ভাব্য গেম-তথ্য: " + hints.ifEmpty { listOf("কোনো পরিচিত গেম-লেবেল পাওয়া যায়নি") }.joinToString(", ") +
+                "\\nএটি শুধু Accessibility-তে পাওয়া টেক্সট; ছবি, অ্যানিমেশন, RNG বা পরবর্তী ফল বিশ্লেষণ করে না।"
+        }
+        return null
+    }
+
     fun processAccessibilityCommand(text: String): String? {
         val value = text.trim().lowercase(Locale.ROOT)
         if (value in setOf("কাজ বন্ধ করো", "বন্ধ হও", "stop agent", "stop automation")) {
@@ -695,7 +736,7 @@ private fun AssistantScreen() {
             if (searchIntent) { searchWeb(); return }
         }
         if (file == null) {
-            val specialReply = processAccessibilityCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
+            val specialReply = processAccessibilityCommand(text) ?: processBrowserCommand(text) ?: processGameAnalysisCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
             if (specialReply != null) { messages.add(ChatMessage(text, true)); messages.add(ChatMessage(muntasirGreeting(specialReply), false)); conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(specialReply)); sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল টুল কাজ সম্পন্ন"; return }
             val appReply = processAppLaunch(text)
             if (appReply != null) {
