@@ -17,6 +17,16 @@ class BrowserUrlResolverTest {
         assertNull(BrowserUrlResolver.resolve("intent://example.com"))
         assertNull(BrowserUrlResolver.resolve("https://user:pass@example.com"))
     }
+    @Test fun rejectsLocalAndPrivateNetworkTargets() {
+        assertNull(BrowserUrlResolver.resolve("http://localhost"))
+        assertNull(BrowserUrlResolver.resolve("http://127.0.0.1/admin"))
+        assertNull(BrowserUrlResolver.resolve("http://192.168.1.1"))
+        assertNull(BrowserUrlResolver.resolve("http://10.0.0.8"))
+        assertNull(BrowserUrlResolver.resolve("http://printer.local"))
+    }
+    @Test fun rejectsOverlongInput() {
+        assertNull(BrowserUrlResolver.resolve("a".repeat(2049) + ".com"))
+    }
     @Test fun rejectsWhitespaceAndMissingHost() {
         assertNull(BrowserUrlResolver.resolve("example .com"))
         assertNull(BrowserUrlResolver.resolve("https:///path"))

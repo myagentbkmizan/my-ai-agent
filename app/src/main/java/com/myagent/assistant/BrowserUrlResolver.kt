@@ -3,15 +3,39 @@ package com.myagent.assistant
 /** Accepts only ordinary web URLs for browser navigation; never accepts executable schemes. */
 internal object BrowserUrlResolver {
     fun resolve(input: String): String? {
-        val raw = input.trim().take(2048)
-        if (raw.isBlank() || raw.any { it.isWhitespace() }) return null
+        val raw = input.trim()
+        if (raw.isBlank() || raw.length > 2048 || raw.any { it.isWhitespace() }) return null
         val candidate = if (raw.contains("://")) raw else "https://$raw"
         val uri = runCatching { java.net.URI(candidate) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         if (scheme != "https" && scheme != "http") return null
         val host = uri.host ?: return null
         if (host.isBlank() || host.startsWith(".") || host.endsWith(".")) return null
-        if (uri.userInfo != null) return null
+        if (uri.userInfo != null || isPrivateOrLocalHost(host)) return null
         return uri.toASCIIString()
+    }
+
+    private fun isPrivateOrLocalHost(rawHost: String): Boolean {
+        val host = rawHost.lowercase().removePrefix("[").removeSuffix("]")
+        if (host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".internal")) return true
+        val octets = host.split(".").mapNotNull { it.toIntOrNull() }
+        if (octets.size == 4 && octets.all { it in 0..255 }) {
+            val a = octets[0]
+            val b = octets[1]
+            return a == 0 || a == 10 || a == 127 ||
+                (a == 169 && b == 254) ||
+                (a == 172 && b in 16..31) ||
+                (a == 192 && b == 168) ||
+                (a == 100 && b in 64..127)
+        }
+        if (host.contains(':')) {
+            val normalized = host.substringAfter('%').let { if (it == host) host else host.substringBefore('%') }
+            return normalized == "::1" || normalized == "::" ||
+                normalized.startsWith("fc", true) || normalized.startsWith("fd", true) ||
+                normalized.startsWith("fe8", true) || normalized.startsWith("fe9", true) ||
+                normalized.startsWith("fea", true) || normalized.startsWith("feb", true)
+        }
+        return false
     }
 }
