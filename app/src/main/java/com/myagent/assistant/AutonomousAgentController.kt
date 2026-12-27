@@ -40,8 +40,16 @@ class AutonomousAgentController {
         )
     }
 
-    fun clickVisibleText(label: String): ActionResult = perform("click_text") {
-        AgentAccessibilityService.clickVisibleText(label)
+    fun clickVisibleText(label: String): ActionResult {
+        val normalized = label.lowercase(java.util.Locale.ROOT)
+        val moneyAction = listOf(
+            "spin", "bet", "wager", "deposit", "withdraw", "buy", "purchase", "cashier",
+            "স্পিন", "বাজি", "বেট", "ডিপোজিট", "উত্তোলন", "কিনুন", "টাকা জমা"
+        ).any { normalized.contains(it) }
+        if (moneyAction) {
+            return ActionResult(false, "click_text", "নিরাপত্তার জন্য বাজি/স্পিন/ডিপোজিট/টাকা লেনদেনের বোতাম স্বয়ংক্রিয়ভাবে চাপা হবে না।")
+        }
+        return perform("click_text") { AgentAccessibilityService.clickVisibleText(label) }
     }
 
     fun tap(x: Float, y: Float): ActionResult = perform("tap") {
