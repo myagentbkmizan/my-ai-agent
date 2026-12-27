@@ -577,9 +577,9 @@ private fun AssistantScreen() {
         val match = Regex("^(?:গেম খোলো|ক্রোমে খোলো|ওয়েবসাইট খোলো|ওয়েবসাইট খোলো|open url|open website)\\s*[:：]?\\s*(https?://\\S+|[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}\\S*)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
             ?: return null
         val raw = match.groupValues[1].trim().trimEnd('।', '.', ',', ')')
-        val uri = runCatching { Uri.parse(if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw") }.getOrNull()
-            ?: return "ওয়েব ঠিকানাটি সঠিক নয়।"
-        if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) return "শুধু বৈধ HTTP/HTTPS ওয়েব ঠিকানা খোলা যাবে।"
+        val safeUrl = BrowserUrlResolver.resolve(raw)
+            ?: return "ওয়েব ঠিকানাটি সঠিক নয়। শুধু বৈধ HTTP/HTTPS ঠিকানা খোলা যাবে।"
+        val uri = Uri.parse(safeUrl)
         return try {
             val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val chromeIntent = Intent(intent).setPackage("com.android.chrome")
