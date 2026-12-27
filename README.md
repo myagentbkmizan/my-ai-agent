@@ -1,15 +1,21 @@
 # My AI Agent
 
-Bengali-first Android assistant starter using Kotlin and Jetpack Compose.
+Bengali-first Android personal assistant project.
 
-## Current status
-This is a starter scaffold only. It has no connected AI model/backend, speech input, autonomous execution, or Accessibility control yet.
+## Current implementation
+- Android app scaffold (Kotlin/Jetpack Compose project).
+- Optional secure AI backend in `backend/` using the OpenAI Responses API.
+- Bengali-first assistant instructions and health endpoint.
+- Voice input/output and opt-in Accessibility automation are staged as next Android milestones.
 
-## Build
-Open in Android Studio with JDK 17, sync Gradle, and build.
+## Backend setup
+1. Install Node.js 20+.
+2. In `backend/`, run `npm install`.
+3. Set `OPENAI_API_KEY` as a server environment variable. Never put it in the Android app or commit it.
+4. Run `npm start`; check `/health`.
 
-## Roadmap
-- Bengali voice input and speech output
-- Secure AI backend (keep API keys server-side)
-- Opt-in Android Accessibility service for permitted actions
-- Confirmations for sensitive actions
+## Android build
+Open the Android project in Android Studio with JDK 17 and sync Gradle.
+
+## Safety and platform limits
+Android cross-app control requires the user to explicitly enable an Accessibility service and Android may restrict actions. The assistant must request confirmation before consequential actions. This project does not automate gambling, betting, or real-money gameplay.
