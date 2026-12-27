@@ -320,8 +320,34 @@ private fun AssistantScreen() {
                     }
                     AgentAttachment(names.joinToString(", "), "application/json", modelFiles.toString(), textParts.joinToString("\n\n"))
                 }
-                attachment = selected
-                status = "${uris.size}টি ফাইল সংযুক্ত • সর্বোচ্চ ৩০টি • সর্বমোট ১০০ MB"
+                // Keep previously selected files when the user adds another batch.
+                val previous = attachment
+                val merged = if (previous == null) selected else {
+                    val oldFiles = JSONArray(previous.data)
+                    val newFiles = JSONArray(selected.data)
+                    val oldCount = previous.name.split(", ").count { it.isNotBlank() }
+                    val newCount = selected.name.split(", ").count { it.isNotBlank() }
+                    if (oldCount + newCount > 30) throw IllegalStateException("আগের ফাইলসহ সর্বোচ্চ ৩০টি ছবি/ফাইল রাখা যাবে। আগে কিছু ফাইল বাদ দিন।")
+                    for (i in 0 until newFiles.length()) oldFiles.put(newFiles.getJSONObject(i))
+                    AgentAttachment(
+                        listOf(previous.name, selected.name).filter { it.isNotBlank() }.joinToString(", "),
+                        "application/json",
+                        oldFiles.toString(),
+                        listOf(previous.extractedText, selected.extractedText).filter { it.isNotBlank() }.joinToString("\n\n")
+                    )
+                }
+                val mergedPayloadBytes = JSONArray(merged.data).let { files ->
+                    (0 until files.length()).sumOf { index ->
+                        val encoded = files.optJSONObject(index)?.optString("data").orEmpty()
+                        ((encoded.length * 3L) / 4L).toInt()
+                    }
+                }
+                if (mergedPayloadBytes > 7 * 1024 * 1024) {
+                    throw IllegalStateException("সব নির্বাচিত ছবি/PDF মিলিয়ে AI পাঠানোর ৭ MB সীমা অতিক্রম করেছে। কম ছবি নির্বাচন করুন বা ছোট ফাইল দিন।")
+                }
+                attachment = merged
+                val totalCount = merged.name.split(", ").count { it.isNotBlank() }
+                status = "${totalCount}টি ফাইল সংযুক্ত • সর্বোচ্চ ৩০টি • ফোনে মোট ১০০ MB পর্যন্ত"
             } catch(e:Exception) { status=e.message ?: "ফাইল সংযুক্ত করা যায়নি।" }
         }
     }
