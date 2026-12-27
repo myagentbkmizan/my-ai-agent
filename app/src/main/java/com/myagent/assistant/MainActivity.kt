@@ -154,59 +154,39 @@ private fun AssistantScreen() {
         status = if (granted) "রিমাইন্ডার নোটিফিকেশন অনুমতি দেওয়া হয়েছে।" else "নোটিফিকেশন অনুমতি না থাকলে রিমাইন্ডার দেখানো নাও যেতে পারে।"
     }
 
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                try {
-                    status = "ফাইল পড়া হচ্ছে…"
-                    val selected = withContext(Dispatchers.IO) {
-                        val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                            if (c.moveToFirst()) c.getString(0) else null
-                        } ?: "attachment"
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) scope.launch {
+            try {
+                if (uris.size > 30) throw IllegalStateException("একসাথে সর্বোচ্চ ৩০টি ছবি/ফাইল নির্বাচন করা যাবে।")
+                status = "ফাইলগুলো যাচাই করা হচ্ছে…"
+                val selected = withContext(Dispatchers.IO) {
+                    var totalBytes = 0L
+                    val names = mutableListOf<String>()
+                    val textParts = mutableListOf<String>()
+                    var hasImage = false
+                    for (uri in uris) {
+                        val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "attachment"
                         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                            ?: throw IllegalStateException("ফাইল খোলা যায়নি।")
-                        if (bytes.size > 7 * 1024 * 1024) throw IllegalStateException("ফাইল ৭ MB-এর বেশি। ছোট ফাইল দিন।")
-                        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                        val textExt = setOf("txt","md","csv","json","xml","html","htm","kt","java","js","ts","py","css","sql","log","yml","yaml")
-                        val extracted = when {
-                            ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000)
-                            ext in setOf("docx","xlsx","zip") -> extractZipText(bytes, name)
-                            else -> ""
-                        }
-                        if (ext in setOf("docx","xlsx","zip") && extracted.isBlank()) {
-                            throw IllegalStateException("এই ZIP/Office ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
-                        }
-                        val inline = if (mime.startsWith("image/") || mime == "application/pdf") Base64.encodeToString(bytes, Base64.NO_WRAP) else ""
-                        if (extracted.isBlank() && inline.isBlank()) {
-                            throw IllegalStateException("এই ফাইলের ধরন এখনো সমর্থিত নয়। PDF, ছবি, DOCX, XLSX, ZIP বা টেক্সট ফাইল দিন।")
-                        }
-                        AgentAttachment(name, mime, inline, extracted)
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                            val out = java.io.ByteArrayOutputStream(); val buffer = ByteArray(64 * 1024)
+                            while (true) { val n=input.read(buffer); if(n<0) break; totalBytes+=n; if(totalBytes>100L*1024L*1024L) throw IllegalStateException("সব ফাইল মিলিয়ে ১০০ MB সীমা অতিক্রম করেছে।"); out.write(buffer,0,n) }
+                            out.toByteArray()
+                        } ?: throw IllegalStateException("$name ফাইল খোলা যায়নি।")
+                        val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        val textExt=setOf("txt","md","csv","json","xml","html","htm","kt","java","js","ts","py","css","sql","log","yml","yaml")
+                        val extracted=when { ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000); ext in setOf("docx","xlsx","zip") -> extractZipText(bytes,name); else -> "" }
+                        if(ext in setOf("docx","xlsx","zip") && extracted.isBlank()) throw IllegalStateException("$name ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
+                        if(extracted.isBlank() && !mime.startsWith("image/") && mime!="application/pdf") throw IllegalStateException("$name ফাইলের ধরন সমর্থিত নয়।")
+                        if(mime.startsWith("image/")) hasImage=true
+                        names.add(name)
+                        if(extracted.isNotBlank()) textParts.add("[$name]\n$extracted")
                     }
-                    attachment = selected
-                    status = "ফাইল সংযুক্ত: ${selected.name}"
-                } catch (e: Exception) {
-                    status = e.message ?: "ফাইল পড়া যায়নি।"
+                    AgentAttachment(names.joinToString(", "), if(hasImage) "image/*" else "application/octet-stream", "", textParts.joinToString("\n\n"))
                 }
-            }
+                attachment = selected
+                status = "${uris.size}টি ফাইল সংযুক্ত • সর্বোচ্চ ৩০টি • সর্বমোট ১০০ MB"
+            } catch(e:Exception) { status=e.message ?: "ফাইল সংযুক্ত করা যায়নি।" }
         }
-    }
-
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-            projectFolderUri = uri.toString()
-            prefs.edit().putString("project_folder_uri", projectFolderUri).apply()
-            val files = LocalCodingWorkspace(context).listFiles(uri)
-            status = "কোড Workspace যুক্ত: ${files.size}টি ফাইল পাওয়া গেছে।"
-        }
-    }
-
-    val brainExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Personal Brain export ফাইলে সংরক্ষিত হয়েছে।" }.onFailure { status = "Brain export ব্যর্থ: ${it.message}" }
-    }
-    val brainImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching { val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; val count = hybridBrain.importJson(raw); status = "${count}টি স্মৃতি লোকাল Brain-এ Import হয়েছে।" }.onFailure { status = "Brain import ব্যর্থ: ${it.message}" }
     }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -670,7 +650,7 @@ private fun AssistantScreen() {
                     if (attachment != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.AttachFile, contentDescription = null)
-                            Text(attachment!!.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text(attachment!!.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
                             TextButton(onClick = { attachment = null }) { Text("বাদ দিন") }
                         }
                     }
@@ -700,7 +680,7 @@ private fun AssistantScreen() {
                 }
             }
             Text(
-                when { imageMode -> "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY প্রয়োজন।"; searchMode -> "ওয়েব সার্চের জন্য BRAVE_SEARCH_API_KEY প্রয়োজন।"; else -> "ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল সংযুক্ত করা যাবে।" },
+                when { imageMode -> "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY প্রয়োজন।"; searchMode -> "ওয়েব সার্চের জন্য BRAVE_SEARCH_API_KEY প্রয়োজন।"; else -> "একসাথে ৩০টি ছবি/ফাইল • সর্বমোট ১০০ MB পর্যন্ত। API ছাড়া ছবির বিষয়বস্তু বুঝতে on-device Vision মডেল প্রয়োজন।" },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp)
