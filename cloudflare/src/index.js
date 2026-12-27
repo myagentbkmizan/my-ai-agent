@@ -1,5 +1,6 @@
 import { buildPlan, localReply } from "./brain.js";
 import { listProviders, generateWithProvider } from "./providers.js";
+import { readJsonBody } from "./request.js";
 // Cloudflare Workers entry point for Muntasir personal AI assistant.
 const MODEL = "gemini-3.8-flash";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
@@ -42,8 +43,9 @@ export default {
     if (request.method === "GET" && url.pathname === "/capabilities") return json({ agents: Object.keys(AGENTS), capabilities: { chat: true, multiProvider: true, codingAgent: true, fileTextAnalysis: true, imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY), imageGeneration: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY), webSearch: Boolean(env.BRAVE_SEARCH_API_KEY), androidAppLaunch: true, universalAndroidControl: false, scheduledAutomation: false, localPersonalMemory: true, explicitPreferenceCapture: true }, providers: listProviders(env) }, 200, origin);
     if (request.method === "POST" && url.pathname === "/search") {
       if (!env.BRAVE_SEARCH_API_KEY) return json({ error: "Web search is not configured. Add BRAVE_SEARCH_API_KEY as a Cloudflare Worker secret." }, 503, origin);
-      let searchBody;
-      try { searchBody = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
+      const parsedSearch = await readJsonBody(request, 32 * 1024);
+      if (!parsedSearch.ok) return json({ error: parsedSearch.error }, parsedSearch.status, origin);
+      const searchBody = parsedSearch.value;
       const query = String(searchBody?.query || "").trim();
       if (!query) return json({ error: "সার্চের বিষয় লিখুন।" }, 400, origin);
       if (query.length > 500) return json({ error: "সার্চের বিষয় ৫০০ অক্ষরের মধ্যে রাখুন।" }, 413, origin);
@@ -77,8 +79,9 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/image") {
       if (!env.GEMINI_API_KEY && !env.OPENAI_API_KEY) return json({ error: "Image generation is not configured. Configure GEMINI_API_KEY (recommended) or OPENAI_API_KEY as a Cloudflare Worker secret." }, 503, origin);
-      let imageBody;
-      try { imageBody = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
+      const parsedImage = await readJsonBody(request, 16 * 1024);
+      if (!parsedImage.ok) return json({ error: parsedImage.error }, parsedImage.status, origin);
+      const imageBody = parsedImage.value;
       const prompt = String(imageBody?.prompt || "").trim();
       if (!prompt) return json({ error: "ছবি তৈরির বর্ণনা লিখুন।" }, 400, origin);
       if (prompt.length > 4000) return json({ error: "ছবির বর্ণনা ৪০০০ অক্ষরের মধ্যে রাখুন।" }, 413, origin);
@@ -121,8 +124,9 @@ export default {
     }
     if (request.method === "GET" && url.pathname === "/brain") return json({ name: "My AI Hybrid Brain", version: 1, modules: ["intent-analysis", "task-planner", "agent-router", "local-fallback"], languageModelOptional: true }, 200, origin);
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "Not found" }, 404, origin);
-    let body;
-    try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
+    const parsedChat = await readJsonBody(request, 12 * 1024 * 1024);
+    if (!parsedChat.ok) return json({ error: parsedChat.error }, parsedChat.status, origin);
+    const body = parsedChat.value;
     const message = String(body?.message || "").trim();
     if (!message) return json({ error: "বার্তা লিখুন।" }, 400, origin);
     if (message.length > 50000) return json({ error: "বার্তা/ফাইলের লেখা অনেক বড়।" }, 413, origin);
