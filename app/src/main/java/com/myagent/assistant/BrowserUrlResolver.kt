@@ -19,7 +19,10 @@ internal object BrowserUrlResolver {
         val host = rawHost.lowercase().removePrefix("[").removeSuffix("]")
         if (host == "localhost" || host.endsWith(".localhost") ||
             host.endsWith(".local") || host.endsWith(".internal")) return true
-        val octets = host.split(".").mapNotNull { it.toIntOrNull() }
+        // Reject non-canonical numeric IPv4 forms (127.1, integer, octal, hex)
+        // because URL stacks may normalize them to loopback/private addresses.
+        if (host.matches(Regex("[0-9.]+")) && !isCanonicalIpv4(host)) return true
+        if (host.startsWith("0x") || host.split(".").any { it.startsWith("0x") }) return true
         if (isPrivateIpv4(host)) return true
         if (host.contains(':')) {
             val normalized = host.substringBefore('%')
@@ -33,15 +36,30 @@ internal object BrowserUrlResolver {
         return false
     }
 
+    private fun isCanonicalIpv4(host: String): Boolean {
+        val parts = host.split(".")
+        return parts.size == 4 && parts.all { part ->
+            part.isNotEmpty() &&
+                !(part.length > 1 && part.startsWith("0")) &&
+                part.toIntOrNull()?.let { it in 0..255 } == true
+        }
+    }
+
     private fun isPrivateIpv4(host: String): Boolean {
-        val octets = host.split(".").mapNotNull { it.toIntOrNull() }
-        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+        if (!isCanonicalIpv4(host)) return false
+        val octets = host.split(".").map(String::toInt)
         val a = octets[0]
         val b = octets[1]
-        return a == 0 || a == 10 || a == 127 ||
+        val c = octets[2]
+        return a == 0 || a == 10 || a == 127 || a >= 224 ||
             (a == 169 && b == 254) ||
             (a == 172 && b in 16..31) ||
             (a == 192 && b == 168) ||
+            (a == 192 && b == 0 && c in setOf(0, 2)) ||
+            (a == 192 && b == 88 && c == 99) ||
+            (a == 198 && b in 18..19) ||
+            (a == 198 && b == 51 && c == 100) ||
+            (a == 203 && b == 0 && c == 113) ||
             (a == 100 && b in 64..127)
     }
 }
