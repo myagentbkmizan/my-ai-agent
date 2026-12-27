@@ -152,7 +152,7 @@ private fun AssistantScreen() {
             }
         }
         providerStatus = result.fold(
-            onSuccess = { health -> if (health.optBoolean("aiConfigured", false)) "Cloudflare সংযুক্ত • আসল AI Provider প্রস্তুত" else "Cloudflare সংযুক্ত, কিন্তু Worker Secrets-এ GEMINI_API_KEY নেই।" },
+            onSuccess = { health -> if (health.optBoolean("geminiConfigured", false)) "Cloudflare সংযুক্ত • আসল AI Provider প্রস্তুত" else "Cloudflare সংযুক্ত, কিন্তু Worker Secrets-এ GEMINI_API_KEY নেই।" },
             onFailure = { error -> "Backend সংযোগ হয়নি: " + (error.message ?: "নেটওয়ার্ক সমস্যা") }
         )
     }
@@ -370,7 +370,7 @@ private fun AssistantScreen() {
             try {
                 val summary = withContext(Dispatchers.IO) {
                     val connection = (URL(endpoint.trimEnd('/') + "/search").openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"; connectTimeout = 10000; readTimeout = 20000; doOutput = true
+                        requestMethod = "POST"; connectTimeout = 10000; readTimeout = 45000; doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     }
                     try {
