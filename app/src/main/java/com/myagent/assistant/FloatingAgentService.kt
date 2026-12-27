@@ -205,9 +205,9 @@ class FloatingAgentService : Service() {
         if (normalized in setOf("স্ক্রিন বিশ্লেষণ করো", "বর্তমান স্ক্রিন বিশ্লেষণ করো", "দেখো এখন স্ক্রিনে কী আছে")) {
             val observation = actionController.observe()
             if (!observation.accessibilityEnabled) return "ফোনের Accessibility অনুমতি চালু নেই। Settings থেকে মুনতাসীর Accessibility চালু করুন।"
-            return "বর্তমান স্ক্রিনের পাঠযোগ্য লেখা:\\n" +
+            return "বর্তমান স্ক্রিনের পাঠযোগ্য লেখা:\n" +
                 observation.screenText.ifBlank { "স্ক্রিনে পাঠযোগ্য লেখা পাওয়া যায়নি।" }.take(6000) +
-                "\\n\\nদৃশ্যমান কন্ট্রোল:\\n" +
+                "\n\nদৃশ্যমান কন্ট্রোল:\n" +
                 observation.visibleControls.take(40).joinToString("\n").ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }
         }
         val click = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(value)
@@ -215,6 +215,15 @@ class FloatingAgentService : Service() {
             actionController.beginTask()
             val result = actionController.clickVisibleText(click.groupValues[1].trim())
             return result.message
+        }
+        val type = Regex("^(?:লিখো|টাইপ করো|ফিল্ডে লেখো|type)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(value)
+        if (type != null) {
+            if (!AgentAccessibilityService.isEnabled()) {
+                return "ফোনের Accessibility অনুমতি চালু নেই। আগে সেটি চালু করুন।"
+            }
+            actionController.beginTask()
+            val inserted = AgentAccessibilityService.typeIntoFocusedField(type.groupValues[1].trim())
+            return if (inserted) "নির্বাচিত ইনপুট ফিল্ডে লেখাটি বসানো হয়েছে।" else "কোনো সক্রিয় লেখার ফিল্ড পাওয়া যায়নি, অথবা Android লেখা বসাতে দেয়নি।"
         }
         if (normalized in setOf("নিচে স্ক্রল করো", "স্ক্রল করো", "scroll down")) {
             actionController.beginTask()
