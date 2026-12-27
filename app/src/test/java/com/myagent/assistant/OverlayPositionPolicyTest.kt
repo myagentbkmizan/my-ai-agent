@@ -24,4 +24,10 @@ class OverlayPositionPolicyTest {
         assertEquals(OverlayPosition(0, 0), OverlayPositionPolicy.clamp(50, 50, -1, 0, 54, 54))
     }
 
+
+    @Test
+    fun rejectsNonPositiveBubbleDimensions() {
+        assertEquals(OverlayPosition(0, 0), OverlayPositionPolicy.clamp(40, 40, 400, 800, 0, 54))
+        assertEquals(OverlayPosition(0, 0), OverlayPositionPolicy.clamp(40, 40, 400, 800, 54, -1))
+    }
 }
