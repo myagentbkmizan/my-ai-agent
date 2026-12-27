@@ -17,15 +17,15 @@ class PersonalBrainOrchestrator {
     fun analyze(message: String, provider: String): Plan {
         val value = message.lowercase()
         val intent = when {
-            listOf("মনে রাখ", "মেমোরি", "স্মৃতি", "remember", "forget").any(value::contains) -> Intent.MEMORY
-            listOf("এক্সেল", "excel", "xlsx", "স্প্রেডশিট", "হিসাব").any(value::contains) -> Intent.SPREADSHEET
-            listOf("পিডিএফ", "pdf").any(value::contains) -> Intent.PDF
-            listOf("দরখাস্ত", "আবেদন", "চিঠি", "রিপোর্ট", "cv", "resume").any(value::contains) -> Intent.DOCUMENT
-            listOf("ছবি", "ইমেজ", "image", "picture").any(value::contains) -> Intent.IMAGE
-            listOf("কোড", "প্রোগ্রাম", "bug", "debug", "apk", "github").any(value::contains) -> Intent.CODING
-            listOf("সার্চ", "খুঁজে", "গবেষণা", "research", "ওয়েবে", "ওয়েবে").any(value::contains) -> Intent.RESEARCH
-            listOf("রিমাইন্ডার", "কাজের তালিকা", "task", "পরিকল্পনা").any(value::contains) -> Intent.TASK
-            listOf("ফোন", "অ্যাপ খোলো", "ট্যাপ", "সোয়াইপ", "সোয়াইপ").any(value::contains) -> Intent.ANDROID_CONTROL
+            listOf("মনে রাখ", "মেমোরি", "স্মৃতি", "remember", "forget").any { value.contains(it) } -> Intent.MEMORY
+            listOf("এক্সেল", "excel", "xlsx", "স্প্রেডশিট", "হিসাব").any { value.contains(it) } -> Intent.SPREADSHEET
+            listOf("পিডিএফ", "pdf").any { value.contains(it) } -> Intent.PDF
+            listOf("দরখাস্ত", "আবেদন", "চিঠি", "রিপোর্ট", "cv", "resume").any { value.contains(it) } -> Intent.DOCUMENT
+            listOf("ছবি", "ইমেজ", "image", "picture").any { value.contains(it) } -> Intent.IMAGE
+            listOf("কোড", "প্রোগ্রাম", "bug", "debug", "apk", "github").any { value.contains(it) } -> Intent.CODING
+            listOf("সার্চ", "খুঁজে", "গবেষণা", "research", "ওয়েবে", "ওয়েবে").any { value.contains(it) } -> Intent.RESEARCH
+            listOf("রিমাইন্ডার", "কাজের তালিকা", "task", "পরিকল্পনা").any { value.contains(it) } -> Intent.TASK
+            listOf("ফোন", "অ্যাপ খোলো", "ট্যাপ", "সোয়াইপ", "সোয়াইপ").any { value.contains(it) } -> Intent.ANDROID_CONTROL
             else -> Intent.GENERAL
         }
         return Plan(intent = intent, useLocalMemory = true, useGemini = provider != "local", requiresUserInput = message.isBlank())
