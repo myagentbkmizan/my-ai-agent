@@ -165,6 +165,7 @@ private fun AssistantScreen() {
                     var totalBytes = 0L
                     val names = mutableListOf<String>()
                     val textParts = mutableListOf<String>()
+                    val storedPaths = mutableListOf<String>()
                     var hasImage = false
                     for (uri in uris) {
                         val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "attachment"
@@ -174,7 +175,7 @@ private fun AssistantScreen() {
                             while (true) { val n=input.read(buffer); if(n<0) break; totalBytes+=n; if(totalBytes>100L*1024L*1024L) throw IllegalStateException("সব ফাইল মিলিয়ে ১০০ MB সীমা অতিক্রম করেছে।"); out.write(buffer,0,n) }
                             out.toByteArray()
                         } ?: throw IllegalStateException("$name ফাইল খোলা যায়নি।")
-                        val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        val cachedFile = File(context.cacheDir, "muntasir_upload_${System.nanoTime()}_${names.size}")\n                        cachedFile.writeBytes(bytes)\n                        storedPaths.add(cachedFile.absolutePath)\n                        val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                         val textExt=setOf("txt","md","csv","json","xml","html","htm","kt","java","js","ts","py","css","sql","log","yml","yaml")
                         val extracted=when { ext in textExt -> bytes.toString(Charsets.UTF_8).take(50000); ext in setOf("docx","xlsx","zip") -> extractZipText(bytes,name); else -> "" }
                         if(ext in setOf("docx","xlsx","zip") && extracted.isBlank()) throw IllegalStateException("$name ফাইলে পড়ার মতো টেক্সট পাওয়া যায়নি।")
@@ -183,7 +184,7 @@ private fun AssistantScreen() {
                         names.add(name)
                         if(extracted.isNotBlank()) textParts.add("[$name]\n$extracted")
                     }
-                    AgentAttachment(names.joinToString(", "), if(hasImage) "image/*" else "application/octet-stream", "", textParts.joinToString("\n\n"))
+                    AgentAttachment(names.joinToString(", "), if(hasImage) "image/*" else "application/octet-stream", storedPaths.joinToString("|"), textParts.joinToString("\n\n"))
                 }
                 attachment = selected
                 status = "${uris.size}টি ফাইল সংযুক্ত • সর্বোচ্চ ৩০টি • সর্বমোট ১০০ MB"
@@ -653,7 +654,7 @@ private fun AssistantScreen() {
                     if (attachment != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.AttachFile, contentDescription = null)
-                            Text(attachment!!.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                            Text("${attachment!!.name.split(", ").size}/30 ফাইল • সর্বোচ্চ ১০০ MB", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
                             TextButton(onClick = { attachment = null }) { Text("বাদ দিন") }
                         }
                     }
