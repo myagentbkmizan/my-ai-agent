@@ -18,4 +18,10 @@ internal object PdfInputPolicy {
 
     fun acceptsPageCount(pages: Int): Boolean =
         pages in 1..MAX_PAGES
+
+    /** PDF layout uses 42 text lines on page one and 44 on each later page. */
+    fun requiredPageCount(lineCount: Int): Int {
+        if (lineCount <= 42) return 1
+        return 1 + (lineCount - 42 + 43) / 44
+    }
 }
