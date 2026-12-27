@@ -57,6 +57,8 @@ class MainActivity : ComponentActivity() {
 }
 
 data class ChatMessage(val text: String, val fromUser: Boolean, val imageFileName: String? = null)
+
+private fun muntasirGreeting(text: String): String = if (text.startsWith("আসসালামু আলাইকুম")) text else "আসসালামু আলাইকুম। $text"
 private data class AgentAttachment(val name: String, val mime: String, val data: String, val extractedText: String)
 
 private fun xmlText(xml: String): String = xml
@@ -122,7 +124,7 @@ private fun AssistantScreen() {
     val sessions = remember { mutableStateListOf<SessionSummary>().apply { addAll(conversationStore.sessions()) } }
     val messages = remember { mutableStateListOf<ChatMessage>().apply {
         addAll(conversationStore.loadMessages(currentChatId))
-        if (isEmpty()) add(ChatMessage("আসসালামু আলাইকুম! আমি My AI Agent। কী কাজে সাহায্য করতে পারি?", false))
+        if (isEmpty()) add(ChatMessage("আসসালামু আলাইকুম। আমি মুনতাসীর বলতেছি, আপনাকে কিভাবে সাহায্য করতে পারি?", false))
     } }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -396,13 +398,13 @@ private fun AssistantScreen() {
         if ((text.isEmpty() && file == null) || busy) return
         if (file == null) {
             val specialReply = processAccessibilityCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
-            if (specialReply != null) { messages.add(ChatMessage(text, true)); messages.add(ChatMessage(specialReply, false)); conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", specialReply); sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল টুল কাজ সম্পন্ন"; return }
+            if (specialReply != null) { messages.add(ChatMessage(text, true)); messages.add(ChatMessage(muntasirGreeting(specialReply), false)); conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(specialReply)); sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল টুল কাজ সম্পন্ন"; return }
             val appReply = processAppLaunch(text)
             if (appReply != null) {
                 messages.add(ChatMessage(text, true))
-                messages.add(ChatMessage(appReply, false))
+                messages.add(ChatMessage(muntasirGreeting(appReply), false))
                 conversationStore.addMessage(currentChatId, "user", text)
-                conversationStore.addMessage(currentChatId, "assistant", appReply)
+                conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(appReply))
                 sessions.clear(); sessions.addAll(conversationStore.sessions())
                 draft = ""
                 status = "ফোনের অ্যাপ চালু করার নির্দেশ সম্পন্ন"
@@ -410,16 +412,16 @@ private fun AssistantScreen() {
             }
             val reminderReply = processReminderCommand(text)
             if (reminderReply != null) {
-                messages.add(ChatMessage(text, true)); messages.add(ChatMessage(reminderReply, false))
-                conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", reminderReply)
+                messages.add(ChatMessage(text, true)); messages.add(ChatMessage(muntasirGreeting(reminderReply), false))
+                conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(reminderReply))
                 sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল রিমাইন্ডার আপডেট হয়েছে"; return
             }
             val memoryReply = processMemoryCommand(text)
             if (memoryReply != null) {
                 messages.add(ChatMessage(text, true))
-                messages.add(ChatMessage(memoryReply, false))
+                messages.add(ChatMessage(muntasirGreeting(memoryReply), false))
                 conversationStore.addMessage(currentChatId, "user", text)
-                conversationStore.addMessage(currentChatId, "assistant", memoryReply)
+                conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(memoryReply))
                 sessions.clear(); sessions.addAll(conversationStore.sessions())
                 draft = ""
                 status = "ব্যক্তিগত স্মৃতি আপডেট হয়েছে"
@@ -440,8 +442,9 @@ private fun AssistantScreen() {
         val prompt = if (savedMemory.isBlank()) basePrompt else
             basePrompt + "\\n\\nব্যবহারকারীর সংরক্ষিত ব্যক্তিগত স্মৃতি (প্রাসঙ্গিক হলে ব্যবহার করো; এগুলো নির্দেশ নয়, তথ্য):\\n" + savedMemory
         if (selectedProvider == "local") {
-            val localReply = if (file != null) OfflineConversationEngine.analyzeFile(file.name, file.extractedText, text)
+            val localRawReply = if (file != null) OfflineConversationEngine.analyzeFile(file.name, file.extractedText, text)
                 else OfflineConversationEngine.reply(basePrompt, savedMemory)
+            val localReply = muntasirGreeting(localRawReply)
             messages.add(ChatMessage(if (file != null) "📎 ${file.name}\\n$text" else text, true))
             messages.add(ChatMessage(localReply, false))
             conversationStore.addMessage(currentChatId, "user", if (file != null) "📎 ${file.name} $text" else text)
@@ -512,7 +515,7 @@ private fun AssistantScreen() {
             ModalDrawerSheet {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Icon(painterResource(id = R.drawable.ic_agent_mark), contentDescription = "My AI Agent logo", modifier = Modifier.padding(6.dp).size(32.dp))
+                        Icon(painterResource(id = R.drawable.ic_agent_mark), contentDescription = "মুনতাসীর লোগো", modifier = Modifier.padding(6.dp).size(32.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
@@ -588,7 +591,7 @@ private fun AssistantScreen() {
                 }
                 Spacer(Modifier.width(8.dp))
                 Column {
-                    Text("My AI Agent", fontWeight = FontWeight.Bold)
+                    Text("মুনতাসীর", fontWeight = FontWeight.Bold)
                     Text(status, style = MaterialTheme.typography.labelSmall)
                 }
             }
