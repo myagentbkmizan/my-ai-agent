@@ -26,4 +26,18 @@ class DocumentTextIndexTest {
     fun emptyQueryReturnsNoResults() {
         assertTrue(DocumentTextIndex.search("some text", "  ").isEmpty())
     }
+
+    @Test
+    fun preservesUnicodeSurrogatePairsAcrossChunkBoundaries() {
+        val text = "a".repeat(199) + "😀" + "b".repeat(220)
+        val chunks = DocumentTextIndex.chunk(text, maxChars = 200, overlap = 10)
+        assertTrue(chunks.isNotEmpty())
+        assertTrue(chunks.all { chunk ->
+            chunk.text.isEmpty() ||
+                !(Character.isHighSurrogate(chunk.text.last()) ||
+                    Character.isLowSurrogate(chunk.text.first()))
+        })
+        assertTrue(chunks.joinToString("").contains("😀"))
+    }
+
 }
