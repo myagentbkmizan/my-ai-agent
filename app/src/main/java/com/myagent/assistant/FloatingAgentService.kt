@@ -245,6 +245,16 @@ class FloatingAgentService : Service() {
             actionController.beginTask()
             return actionController.openRecents().message
         }
+        val verify = Regex("^(?:যাচাই করো|লেখা যাচাই করো|verify)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(value)
+        if (verify != null) {
+            val result = actionController.verifyExpectedText(verify.groupValues[1].trim())
+            return result.message
+        }
+        val recover = Regex("^(?:নিরাপদে থামো|কাজ থামাও|safe stop|recover safely)\\s*[:：]?\\s*(.*)$", RegexOption.IGNORE_CASE).matchEntire(value)
+        if (recover != null) {
+            val result = actionController.recoverSafely(recover.groupValues[1])
+            return result.message
+        }
         return null
     }
 
