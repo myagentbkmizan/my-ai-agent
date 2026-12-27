@@ -1,0 +1,84 @@
+const MODEL = "gemini-2.5-flash";
+const AGENTS = {
+  coordinator: "You are the Coordinator Agent. Understand the user's goal, route to a specialist, and give a practical answer in the user's language.",
+  phone: "You are the Phone Assistant. Help with Android tasks. Actual device actions are only possible through an explicitly enabled Android Accessibility service and user confirmation. Never claim you controlled the phone.",
+  browser: "You are the Browser Agent. Help plan web research and analyze information the user supplies. Do not claim live browsing unless a browser integration is connected.",
+  voice: "You are the Voice Agent. Write natural, concise Bengali-friendly responses suitable for speech.",
+  workflow: "You are the Workflow Agent. Break tasks into safe steps. Ask for confirmation before consequential actions."
+};
+
+function chooseAgent(message) {
+  const s = message.toLowerCase();
+  if (/ফোন|মোবাইল|অ্যাপ খুল|ক্লিক|টাচ|সেটিংস|phone|android|tap|click/.test(s)) return "phone";
+  if (/ব্রাউজ|ওয়েব|ওয়েব|সার্চ|website|browser|search/.test(s)) return "browser";
+  if (/ভয়েস|ভয়েস|কথা বল|শুনতে|voice|speak/.test(s)) return "voice";
+  if (/অটোমেট|রুটিন|ধাপে ধাপে|automation|workflow|schedule/.test(s)) return "workflow";
+  return "coordinator";
+}
+
+function corsHeaders(origin) {
+  const allowed = new Set(["https://myagentbkmizan.github.io"]);
+  const headers = {
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin"
+  };
+  if (allowed.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
+  return headers;
+}
+function json(data, status, origin) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders(origin) }
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("Origin") || "";
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    if (request.method === "GET" && url.pathname === "/health") {
+      return json({ ok: true, provider: "gemini", model: MODEL, aiConfigured: Boolean(env.GEMINI_API_KEY) }, 200, origin);
+    }
+    if (request.method === "GET" && url.pathname === "/agents") {
+      return json({ agents: Object.keys(AGENTS) }, 200, origin);
+    }
+    if (request.method !== "POST" || url.pathname !== "/chat") {
+      return json({ error: "Not found" }, 404, origin);
+    }
+    if (!env.GEMINI_API_KEY) return json({ error: "Cloudflare Worker secret GEMINI_API_KEY is missing." }, 503, origin);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
+    const message = String(body?.message || "").trim();
+    if (!message) return json({ error: "বার্তা লিখুন।" }, 400, origin);
+    if (message.length > 12000) return json({ error: "বার্তাটি অনেক বড়।" }, 413, origin);
+
+    const agent = chooseAgent(message);
+    const instructions = "You are My AI Agent, a Bengali-first personal assistant. Reply in the user's language. " +
+      AGENTS[agent] +
+      " Be honest about limitations. Ask confirmation before consequential actions. Do not facilitate gambling, betting, or real-money game automation.";
+    try {
+      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: instructions }] },
+          contents: [{ role: "user", parts: [{ text: message }] }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        console.error("Gemini API error", response.status, JSON.stringify(result).slice(0, 1200));
+        return json({ error: "AI provider request failed.", providerStatus: response.status }, 502, origin);
+      }
+      const reply = result?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+      if (!reply) return json({ error: "AI কোনো উত্তর দেয়নি।" }, 502, origin);
+      return json({ reply, agent }, 200, origin);
+    } catch (error) {
+      console.error("Worker error", error);
+      return json({ error: "AI অনুরোধ সম্পন্ন হয়নি।" }, 500, origin);
+    }
+  }
+};
