@@ -60,9 +60,12 @@ object PdfFileEngine {
             if (pageNumber > 500) break
         }
         val out = ByteArrayOutputStream()
-        document.writeTo(out)
-        document.close()
-        return out.toByteArray()
+        return try {
+            document.writeTo(out)
+            out.toByteArray()
+        } finally {
+            document.close()
+        }
     }
 
     fun extractText(context: Context, bytes: ByteArray, maxChars: Int = 50000): String {
