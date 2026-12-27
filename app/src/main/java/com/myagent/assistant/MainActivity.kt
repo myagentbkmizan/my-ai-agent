@@ -101,7 +101,7 @@ private fun AssistantScreen() {
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("API-বিহীন Local Brain প্রস্তুত।") }
-    var selectedProvider by remember { mutableStateOf("local") }
+    var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "gemini") ?: "gemini") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var imageMode by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
@@ -132,7 +132,30 @@ private fun AssistantScreen() {
     var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
 
-    LaunchedEffect(Unit) { prefs.edit().putString("ai_provider", "local").apply(); providerStatus = "Local Mode সক্রিয় — কোনো AI Provider API Key প্রয়োজন নেই।" }
+    LaunchedEffect(endpoint) {
+        providerStatus = "Cloudflare AI সংযোগ যাচাই হচ্ছে…"
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val base = endpoint.trim().trimEnd('/')
+                require(base.startsWith("https://")) { "HTTPS backend URL দিন।" }
+                val connection = (URL(base + "/health").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                try {
+                    val code = connection.responseCode
+                    val raw = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                    if (code !in 200..299) throw IllegalStateException("Backend HTTP " + code)
+                    JSONObject(raw)
+                } finally { connection.disconnect() }
+            }
+        }
+        providerStatus = result.fold(
+            onSuccess = { health -> if (health.optBoolean("aiConfigured", false)) "Cloudflare সংযুক্ত • আসল AI Provider প্রস্তুত" else "Cloudflare সংযুক্ত, কিন্তু Worker Secrets-এ GEMINI_API_KEY নেই।" },
+            onFailure = { error -> "Backend সংযোগ হয়নি: " + (error.message ?: "নেটওয়ার্ক সমস্যা") }
+        )
+    }
 
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { }
@@ -264,7 +287,6 @@ private fun AssistantScreen() {
     fun memoryContext(query: String): String = listOf(memoryStore.context(query), hybridBrain.context(query)).filter { it.isNotBlank() }.joinToString("\\n")
 
     fun generateImage() {
-        if (selectedProvider == "local") { status = "API ছাড়া নতুন ছবি রেন্ডার করা যায় না। Design Studio-র লোকাল টেমপ্লেট ব্যবহার করুন।"; return }
         val prompt = draft.trim()
         if (prompt.isBlank() || busy) return
         if (attachment != null) { status = "ছবি তৈরির আগে সংযুক্ত ফাইল বাদ দিন।"; return }
@@ -314,7 +336,6 @@ private fun AssistantScreen() {
     }
 
     fun searchWeb() {
-        if (selectedProvider == "local") { status = "API-বিহীন Local Mode-এ লাইভ ওয়েব সার্চ চালানো হয় না।"; return }
         val query = draft.trim()
         if (query.isBlank() || busy) return
         if (!endpoint.startsWith("https://")) { status = "নিরাপদ HTTPS backend URL দিন।"; return }
@@ -597,9 +618,16 @@ private fun AssistantScreen() {
                 OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, label = { Text("AI Backend HTTPS URL") }, placeholder = { Text("https://your-server.example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                 Button(onClick = { prefs.edit().putString("endpoint", endpoint.trim()).apply(); status = "Backend URL সংরক্ষণ হয়েছে।" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Backend URL সংরক্ষণ") }
                 ExposedDropdownMenuBox(expanded = providerMenuExpanded, onExpandedChange = { providerMenuExpanded = !providerMenuExpanded }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    OutlinedTextField(value = "Local Brain (API ছাড়া)", onValueChange = {}, readOnly = true, label = { Text("AI Provider") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                    OutlinedTextField(value = when (selectedProvider) { "gemini" -> "Google Gemini"; "openai" -> "OpenAI"; "deepseek" -> "DeepSeek"; "groq" -> "Groq"; "openrouter" -> "OpenRouter"; "anthropic" -> "Claude"; else -> "Local Brain (API ছাড়া)" }, onValueChange = {}, readOnly = true, label = { Text("AI Provider") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                     ExposedDropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Local Brain (API ছাড়া)") }, onClick = { selectedProvider = "local"; prefs.edit().putString("ai_provider", "local").apply(); providerMenuExpanded = false; status = "API-বিহীন Local Mode চালু হয়েছে।" })
+                        listOf("gemini" to "Google Gemini (Cloud AI)", "local" to "Local Brain (Offline)", "openai" to "OpenAI", "deepseek" to "DeepSeek", "groq" to "Groq", "openrouter" to "OpenRouter", "anthropic" to "Claude").forEach { (id, label) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                selectedProvider = id
+                                prefs.edit().putString("ai_provider", id).apply()
+                                providerMenuExpanded = false
+                                status = if (id == "local") "Offline Local Brain চালু হয়েছে।" else label + " নির্বাচিত হয়েছে; Worker-এ সংশ্লিষ্ট API Key থাকতে হবে।"
+                            })
+                        }
                     }
                 }
                 Text(providerStatus, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
