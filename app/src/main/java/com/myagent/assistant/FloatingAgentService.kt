@@ -222,8 +222,8 @@ class FloatingAgentService : Service() {
                 return "ফোনের Accessibility অনুমতি চালু নেই। আগে সেটি চালু করুন।"
             }
             actionController.beginTask()
-            val inserted = AgentAccessibilityService.typeIntoFocusedField(type.groupValues[1].trim())
-            return if (inserted) "নির্বাচিত ইনপুট ফিল্ডে লেখাটি বসানো হয়েছে।" else "কোনো সক্রিয় লেখার ফিল্ড পাওয়া যায়নি, অথবা Android লেখা বসাতে দেয়নি।"
+            val result = actionController.typeText(type.groupValues[1].trim())
+            return result.message
         }
         if (normalized in setOf("নিচে স্ক্রল করো", "স্ক্রল করো", "scroll down")) {
             actionController.beginTask()
