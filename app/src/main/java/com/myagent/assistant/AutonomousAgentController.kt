@@ -21,11 +21,11 @@ class AutonomousAgentController {
     )
 
     @Volatile private var stopped = false
-    private var actionsInCurrentTask = 0
+    private val actionBudget = TaskActionBudget()
 
     fun beginTask() {
         stopped = false
-        actionsInCurrentTask = 0
+        actionBudget.reset()
     }
 
     fun stop() {
@@ -85,11 +85,10 @@ class AutonomousAgentController {
         if (!AgentAccessibilityService.isEnabled()) {
             return ActionResult(false, "click_text", "ফোনের Accessibility অনুমতি চালু নেই।")
         }
-        if (actionsInCurrentTask >= MAX_ACTIONS_PER_TASK) {
+        if (!actionBudget.tryConsume()) {
             stopped = true
             return ActionResult(false, "click_text", "নিরাপত্তার জন্য এই কাজের অ্যাকশন সীমা শেষ হয়েছে।")
         }
-        actionsInCurrentTask += 1
         return when (AgentAccessibilityService.clickVisibleText(label)) {
             AgentAccessibilityService.ClickResult.CLICKED ->
                 ActionResult(true, "click_text", "মিল পাওয়া বাটনে চাপ দেওয়া হয়েছে; পরের স্ক্রিন যাচাই করুন।")
@@ -137,11 +136,10 @@ class AutonomousAgentController {
         if (!AgentAccessibilityService.isEnabled()) {
             return ActionResult(false, name, "ফোনের Accessibility অনুমতি চালু নেই।")
         }
-        if (actionsInCurrentTask >= MAX_ACTIONS_PER_TASK) {
+        if (!actionBudget.tryConsume()) {
             stopped = true
             return ActionResult(false, name, "নিরাপত্তার জন্য এই কাজের অ্যাকশন সীমা শেষ হয়েছে।")
         }
-        actionsInCurrentTask += 1
         val success = runCatching(action).getOrDefault(false)
         return ActionResult(
             success,
