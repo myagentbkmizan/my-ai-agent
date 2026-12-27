@@ -4,7 +4,8 @@ package com.myagent.assistant
  * Local action bridge for user-authorized Android UI automation.
  *
  * This is a bounded primitive layer, not a self-directed vision model:
- * a planner must inspect the current screen and request one action at a time.
+ * a planner must inspect the current screen, request one action at a time,
+ * then explicitly verify the resulting screen before continuing.
  */
 class AutonomousAgentController {
     data class Observation(
@@ -38,6 +39,37 @@ class AutonomousAgentController {
             AgentAccessibilityService.visibleControls(80),
             AgentAccessibilityService.isEnabled()
         )
+    }
+
+    /**
+     * Call after the UI has had time to update. A dispatched gesture alone is
+     * not proof that the requested operation succeeded.
+     */
+    fun verifyExpectedText(expectedText: String): ActionResult {
+        if (stopped) return ActionResult(false, "verify", "কাজটি বন্ধ করা হয়েছে; যাচাই করা হয়নি।")
+        if (!AgentAccessibilityService.isEnabled()) {
+            return ActionResult(false, "verify", "Accessibility অনুমতি চালু নেই; ফলাফল যাচাই করা যায়নি।")
+        }
+        val expected = expectedText.trim()
+        if (expected.isBlank()) return ActionResult(false, "verify", "যাচাইয়ের জন্য প্রত্যাশিত লেখা দিতে হবে।")
+        val current = AgentAccessibilityService.activeScreenText(8000)
+        val matched = current.contains(expected, ignoreCase = true)
+        return ActionResult(
+            matched,
+            "verify",
+            if (matched) "যাচাই সফল: প্রত্যাশিত লেখা বর্তমান স্ক্রিনে পাওয়া গেছে।"
+            else "যাচাই সফল হয়নি: প্রত্যাশিত লেখা বর্তমান স্ক্রিনে পাওয়া যায়নি। অ্যাকশন সফল হয়েছে ধরে নেওয়া যাবে না।"
+        )
+    }
+
+    /**
+     * Conservative recovery: stop the current task instead of blindly
+     * repeating a possibly non-idempotent tap or navigating away from user data.
+     */
+    fun recoverSafely(reason: String): ActionResult {
+        stopped = true
+        val detail = reason.trim().take(180).ifBlank { "অ্যাকশনের ফলাফল নিশ্চিত নয়।" }
+        return ActionResult(false, "safe_recovery", "নিরাপত্তার জন্য কাজ থামানো হয়েছে। $detail স্ক্রিন পরীক্ষা করে নতুন নির্দেশ দিন।")
     }
 
     fun clickVisibleText(label: String): ActionResult {
@@ -94,7 +126,8 @@ class AutonomousAgentController {
         return ActionResult(
             success,
             name,
-            if (success) "অ্যাকশনটি Android-এ পাঠানো হয়েছে।" else "অ্যাকশনটি সম্পন্ন হয়নি; স্ক্রিন বা অনুমতি যাচাই করুন।"
+            if (success) "অ্যাকশন Android-এ পাঠানো হয়েছে; ফলাফল আলাদাভাবে যাচাই করতে হবে."
+            else "অ্যাকশনটি সম্পন্ন হয়নি; স্ক্রিন বা অনুমতি যাচাই করুন।"
         )
     }
 
