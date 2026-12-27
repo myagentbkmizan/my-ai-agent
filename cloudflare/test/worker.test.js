@@ -43,5 +43,30 @@ test("image generation explains missing image provider configuration", async () 
   });
   const response = await worker.fetch(request, {});
   assert.equal(response.status, 503);
-  assert.match((await response.json()).error, /OPENAI_API_KEY/);
+  assert.match((await response.json()).error, /GEMINI_API_KEY/);
+});
+
+
+test("Gemini image route returns generated image bytes", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (url, options) => {
+    assert.match(String(url), /gemini-3\.1-flash-image:generateContent/);
+    const request = JSON.parse(options.body);
+    assert.deepEqual(request.generationConfig.responseModalities, ["IMAGE"]);
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "aGVsbG8=" } }] } }]
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  const request = new Request("https://worker.test/image", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "একটি পাহাড়ি দৃশ্য", aspectRatio: "16:9" })
+  });
+  const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.provider, "gemini");
+  assert.equal(body.mimeType, "image/png");
+  assert.equal(body.image, "aGVsbG8=");
 });
