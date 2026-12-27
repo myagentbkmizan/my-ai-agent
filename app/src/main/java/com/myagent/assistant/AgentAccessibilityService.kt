@@ -31,7 +31,7 @@ class AgentAccessibilityService : AccessibilityService() {
             val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(80, 1500))).build()
             return service.dispatchGesture(gesture, null, null)
         }
-        fun typeIntoFocusedField(text: String): Boolean {
+        fun activeScreenText(maxChars: Int = 5000): String {\n            val service = active ?: return ""\n            val root = service.rootInActiveWindow ?: return ""\n            val output = StringBuilder()\n            fun visit(node: AccessibilityNodeInfo?, depth: Int) {\n                if (node == null || depth > 12 || output.length >= maxChars) return\n                val label = listOf(node.text, node.contentDescription).filterNotNull().joinToString(" ").trim()\n                if (label.isNotBlank()) output.append(label).append("\\n")\n                for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1)\n            }\n            visit(root, 0)\n            return output.toString().take(maxChars)\n        }\n        fun typeIntoFocusedField(text: String): Boolean {
             val service = active ?: return false
             val node = service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text.take(2000)) }
