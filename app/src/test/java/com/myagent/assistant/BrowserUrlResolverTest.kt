@@ -1,0 +1,25 @@
+package com.myagent.assistant
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class BrowserUrlResolverTest {
+    @Test fun addsHttpsToDomain() {
+        assertEquals("https://example.com", BrowserUrlResolver.resolve("example.com"))
+    }
+    @Test fun keepsHttpAndHttpsUrls() {
+        assertEquals("http://example.com/path", BrowserUrlResolver.resolve("http://example.com/path"))
+        assertEquals("https://example.com", BrowserUrlResolver.resolve("https://example.com"))
+    }
+    @Test fun rejectsExecutableAndMalformedSchemes() {
+        assertNull(BrowserUrlResolver.resolve("javascript:alert(1)"))
+        assertNull(BrowserUrlResolver.resolve("file:///etc/passwd"))
+        assertNull(BrowserUrlResolver.resolve("intent://example.com"))
+        assertNull(BrowserUrlResolver.resolve("https://user:pass@example.com"))
+    }
+    @Test fun rejectsWhitespaceAndMissingHost() {
+        assertNull(BrowserUrlResolver.resolve("example .com"))
+        assertNull(BrowserUrlResolver.resolve("https:///path"))
+        assertNull(BrowserUrlResolver.resolve(""))
+    }
+}

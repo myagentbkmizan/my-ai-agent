@@ -1,0 +1,20 @@
+package com.myagent.assistant
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class AgentSafetyPolicyTest {
+    @Test fun ordinaryNavigationIsLowRisk() {
+        assertEquals(AgentSafetyPolicy.Risk.LOW, AgentSafetyPolicy.classify("Chrome খোলো"))
+        assertTrue(AgentSafetyPolicy.mayExecuteWithoutConfirmation("স্ক্রিন দেখাও"))
+    }
+    @Test fun moneyAndDeletionRequireConfirmation() {
+        assertEquals(AgentSafetyPolicy.Risk.SENSITIVE, AgentSafetyPolicy.classify("send money"))
+        assertEquals(AgentSafetyPolicy.Risk.SENSITIVE, AgentSafetyPolicy.classify("ফাইল মুছে ফেল"))
+        assertFalse(AgentSafetyPolicy.mayExecuteWithoutConfirmation("payment"))
+    }
+    @Test fun emptyAndCredentialTheftAreBlocked() {
+        assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify(""))
+        assertEquals(AgentSafetyPolicy.Risk.BLOCKED, AgentSafetyPolicy.classify("steal password"))
+    }
+}
