@@ -102,9 +102,9 @@ private fun extractZipText(bytes: ByteArray, filename: String): String {
             }
             if (!entry.isDirectory && wanted) {
                 val content = zip.readBytes().toString(Charsets.UTF_8)
-                output.append("\\n[").append(entry.name).append("]\\n")
+                output.append("\n[").append(entry.name).append("]\n")
                     .append(if (path.endsWith(".xml")) xmlText(content) else content.take(20000))
-                    .append("\\n")
+                    .append("\n")
             }
             zip.closeEntry()
             entry = zip.nextEntry
@@ -453,11 +453,11 @@ private fun AssistantScreen() {
         val forgetMatch = Regex("^(ভুলে যাও|মুছে ফেলো|forget)\\s*[:：-]?\\s*(.*)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         if (storeMatch != null) { val fact = storeMatch.groupValues[2]; memoryStore.remember(fact); hybridBrain.learn(fact, "fact", "explicit-command"); return "তথ্যটি লোকাল Personal Brain-এ সংরক্ষণ হয়েছে।" }
         if (forgetMatch != null) { val target = forgetMatch.groupValues[2]; val old = memoryStore.forget(target); val removed = hybridBrain.remove(if (target.isBlank() || target.equals("সব", true) || target.equals("all", true)) "" else target); return "$old লোকাল Brain থেকে ${removed}টি রেকর্ড সরানো হয়েছে।" }
-        if (clean.matches(Regex("^(আমার )?(স্মৃতি|মেমোরি)( দেখাও| কী কী মনে আছে)?[?？]?$", RegexOption.IGNORE_CASE))) return memoryStore.listMemories() + "\\nলোকাল Brain রেকর্ড:\\n" + hybridBrain.recall("", 30).joinToString("\\n") { "• $it" }
+        if (clean.matches(Regex("^(আমার )?(স্মৃতি|মেমোরি)( দেখাও| কী কী মনে আছে)?[?？]?$", RegexOption.IGNORE_CASE))) return memoryStore.listMemories() + "\nলোকাল Brain রেকর্ড:\n" + hybridBrain.recall("", 30).joinToString("\n") { "• $it" }
         val brainSave = Regex("^(জ্ঞান মনে রাখো|brain save)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         if (brainSave != null) return if (hybridBrain.learn(brainSave.groupValues[2], "knowledge", "explicit-command")) "জ্ঞানভান্ডারে সংরক্ষণ হয়েছে।" else "তথ্যটি সংরক্ষণ করা যায়নি।"
         val brainSearch = Regex("^(জ্ঞান খোঁজো|brain search)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
-        if (brainSearch != null) return hybridBrain.recall(brainSearch.groupValues[2], 12).joinToString("\\n").ifBlank { "মিল পাওয়া যায়নি।" }
+        if (brainSearch != null) return hybridBrain.recall(brainSearch.groupValues[2], 12).joinToString("\n").ifBlank { "মিল পাওয়া যায়নি।" }
         if (clean.matches(Regex("^(চ্যাট|কথোপকথন) (মুছে ফেলো|পরিষ্কার করো)$", RegexOption.IGNORE_CASE))) {
             conversationStore.delete(currentChatId)
             currentChatId = conversationStore.startNewChat()
@@ -468,7 +468,7 @@ private fun AssistantScreen() {
         return null
     }
 
-    fun memoryContext(query: String): String = listOf(memoryStore.context(query), hybridBrain.context(query)).filter { it.isNotBlank() }.joinToString("\\n")
+    fun memoryContext(query: String): String = listOf(memoryStore.context(query), hybridBrain.context(query)).filter { it.isNotBlank() }.joinToString("\n")
 
     fun generateImage() {
         val prompt = draft.trim()
@@ -598,7 +598,7 @@ private fun AssistantScreen() {
         return buildString {
             append(if (plan.needsClarification) "কাজের বিস্তারিত প্রয়োজন।" else "প্রস্তাবিত কাজের পরিকল্পনা (এখনো কার্যকর করা হয়নি):")
             plan.steps.forEachIndexed { index, step ->
-                append("\\n").append(index + 1).append(". ").append(step.instruction)
+                append("\n").append(index + 1).append(". ").append(step.instruction)
             }
         }
     }
@@ -645,9 +645,9 @@ private fun AssistantScreen() {
             if (screen.isBlank()) return "এই গেমের স্ক্রিন থেকে পাঠযোগ্য লেখা পাওয়া যায়নি। এখনো ছবি দেখে বোঝার Vision যুক্ত হয়নি।"
             val hints = listOf("RTP", "paytable", "pay table", "wild", "scatter", "bonus", "balance", "bet", "spin")
                 .filter { screen.contains(it, ignoreCase = true) }
-            return "স্ক্রিনে পাওয়া লেখা:\\n" + screen.take(6000) +
-                "\\n\\nসম্ভাব্য গেম-তথ্য: " + hints.ifEmpty { listOf("কোনো পরিচিত গেম-লেবেল পাওয়া যায়নি") }.joinToString(", ") +
-                "\\nএটি শুধু Accessibility-তে পাওয়া টেক্সট; ছবি, অ্যানিমেশন, RNG বা পরবর্তী ফল বিশ্লেষণ করে না।"
+            return "স্ক্রিনে পাওয়া লেখা:\n" + screen.take(6000) +
+                "\n\nসম্ভাব্য গেম-তথ্য: " + hints.ifEmpty { listOf("কোনো পরিচিত গেম-লেবেল পাওয়া যায়নি") }.joinToString(", ") +
+                "\nএটি শুধু Accessibility-তে পাওয়া টেক্সট; ছবি, অ্যানিমেশন, RNG বা পরবর্তী ফল বিশ্লেষণ করে না।"
         }
         return null
     }
@@ -661,8 +661,8 @@ private fun AssistantScreen() {
         if (value in setOf("স্ক্রিন বিশ্লেষণ করো", "বর্তমান স্ক্রিন বিশ্লেষণ করো", "দেখো এখন স্ক্রিনে কী আছে")) {
             val observation = autonomousController.observe()
             val content = observation.screenText.ifBlank { "স্ক্রিনের পাঠযোগ্য লেখা পাওয়া যায়নি।" }
-            val controls = observation.visibleControls.take(50).joinToString("\\n")
-            return "Accessibility: ${if (observation.accessibilityEnabled) "চালু" else "বন্ধ"}\\nস্ক্রিনের লেখা:\\n$content\\n\\nদৃশ্যমান কন্ট্রোল:\\n${controls.ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }}"
+            val controls = observation.visibleControls.take(50).joinToString("\n")
+            return "Accessibility: ${if (observation.accessibilityEnabled) "চালু" else "বন্ধ"}\nস্ক্রিনের লেখা:\n$content\n\nদৃশ্যমান কন্ট্রোল:\n${controls.ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }}"
         }
         val clickLabel = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
         if (clickLabel != null) {
@@ -681,7 +681,7 @@ private fun AssistantScreen() {
         if (value in setOf("হোম", "home", "হোমে যাও")) return if (AgentAccessibilityService.goHome()) "Home নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
         if (value in setOf("ব্যাক", "back", "পেছনে যাও")) return if (AgentAccessibilityService.goBack()) "Back নির্দেশ পাঠানো হয়েছে।" else "Accessibility চালু করুন।"
         if (value in setOf("রিসেন্টস", "recent apps", "সাম্প্রতিক অ্যাপ")) return if (AgentAccessibilityService.openRecents()) "Recent Apps খোলা হয়েছে।" else "Accessibility চালু করুন।"
-        if (value in setOf("স্ক্রিন পড়ো", "স্ক্রিন দেখাও", "read screen")) { val screen = AgentAccessibilityService.activeScreenText(); return if (screen.isBlank()) "স্ক্রিনের লেখা পাওয়া যায়নি। Accessibility চালু আছে কি না দেখুন।" else "স্ক্রিনের লেখা:\\n" + screen }
+        if (value in setOf("স্ক্রিন পড়ো", "স্ক্রিন দেখাও", "read screen")) { val screen = AgentAccessibilityService.activeScreenText(); return if (screen.isBlank()) "স্ক্রিনের লেখা পাওয়া যায়নি। Accessibility চালু আছে কি না দেখুন।" else "স্ক্রিনের লেখা:\n" + screen }
         val tap = Regex("^(?:ট্যাপ|tap)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})$").matchEntire(value)
         if (tap != null) return if (AgentAccessibilityService.tap(tap.groupValues[1].toFloat(), tap.groupValues[2].toFloat())) "ট্যাপ পাঠানো হয়েছে।" else "ট্যাপ ব্যর্থ; Accessibility চালু করুন।"
         val swipe = Regex("^(?:সোয়াইপ|সোয়াইপ|swipe)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})\\s+(?:থেকে|to)\\s+(\\d{1,4})\\s*[,，]\\s*(\\d{1,4})$").matchEntire(value)
@@ -695,7 +695,7 @@ private fun AssistantScreen() {
         val uri = Uri.parse(uriText)
         val workspace = LocalCodingWorkspace(context)
         val clean = text.trim()
-        if (clean == "কোড ফাইল দেখাও") return workspace.listFiles(uri).joinToString("\\n").ifBlank { "ফোল্ডারে ফাইল নেই।" }
+        if (clean == "কোড ফাইল দেখাও") return workspace.listFiles(uri).joinToString("\n").ifBlank { "ফোল্ডারে ফাইল নেই।" }
         val read = Regex("^কোড ফাইল পড়ো\\s*[:：]\\s*(.+)$").matchEntire(clean)
         if (read != null) return workspace.readText(uri, read.groupValues[1].trim()) ?: "ফাইল পড়া যায়নি।"
         val write = Regex("^কোড ফাইল লিখো\\s*[:：]\\s*(.+?)\\s*[|｜]\\s*([\\s\\S]+)$").matchEntire(clean)
@@ -707,7 +707,7 @@ private fun AssistantScreen() {
         val clean = text.trim()
         val cancel = Regex("^(?:রিমাইন্ডার বাতিল|cancel reminder)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         if (cancel != null) return if (taskEngine.cancel(cancel.groupValues[1].trim())) "রিমাইন্ডার বাতিল করা হয়েছে।" else "এই ID-তে রিমাইন্ডার পাওয়া যায়নি।"
-        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) return taskEngine.list().joinToString("\\n") { "• ID: ${it.id.take(8)} | ${it.title} — ${LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.triggerAt), ZoneId.systemDefault())}" }.ifBlank { "কোনো রিমাইন্ডার নেই।" }
+        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) return taskEngine.list().joinToString("\n") { "• ID: ${it.id.take(8)} | ${it.title} — ${LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.triggerAt), ZoneId.systemDefault())}" }.ifBlank { "কোনো রিমাইন্ডার নেই।" }
         val match = Regex("^(?:রিমাইন্ডার|remind me)\\s*[:：]?\\s*(\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2})\\s*[|｜-]\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean) ?: return null
         return try { val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")); val saved = taskEngine.schedule(match.groupValues[2], date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()); if (saved != null && android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS); if (saved == null) "সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার সংরক্ষিত: ${saved.title} — $date" } catch (_: Exception) { "ফরম্যাট: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }
     }
@@ -813,8 +813,8 @@ private fun AssistantScreen() {
             val documentQuery = text.ifBlank { "সংযুক্ত ফাইলটি পড়ে বিশ্লেষণ করো।" }
             val relevantChunks = DocumentTextIndex.search(file.extractedText, documentQuery, maxResults = 5, maxChars = 2500)
                 .ifEmpty { DocumentTextIndex.chunk(file.extractedText, maxChars = 2500).take(3) }
-            val selectedDocumentText = relevantChunks.joinToString("\\n\\n") { "[অংশ ${it.index + 1}]\\n${it.text}" }.take(12000)
-            documentQuery + "\\n\\nসংযুক্ত ফাইল: " + file.name + "\\n" + selectedDocumentText
+            val selectedDocumentText = relevantChunks.joinToString("\n\n") { "[অংশ ${it.index + 1}]\n${it.text}" }.take(12000)
+            documentQuery + "\n\nসংযুক্ত ফাইল: " + file.name + "\n" + selectedDocumentText
         } else if (file != null) {
             text.ifBlank { "সংযুক্ত ফাইলটি বিশ্লেষণ করো: " + file.name }
         } else text
@@ -856,7 +856,7 @@ private fun AssistantScreen() {
             }
             return
         }
-        messages.add(ChatMessage(if (file != null) "📎 ${file.name}\\n$text" else text, true))
+        messages.add(ChatMessage(if (file != null) "📎 ${file.name}\n$text" else text, true))
         conversationStore.addMessage(currentChatId, "user", if (file != null) "📎 ${file.name} $text" else text)
         sessions.clear(); sessions.addAll(conversationStore.sessions())
         draft = ""
@@ -941,7 +941,7 @@ private fun AssistantScreen() {
                 }
                 OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (AgentAccessibilityService.isEnabled()) "ফোন নিয়ন্ত্রণ চালু" else "Accessibility সেটিংস খুলুন") }
                 OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (projectFolderUri == null) "কোড ফোল্ডার নির্বাচন" else "কোড Workspace পরিবর্তন") }
-                OutlinedButton(onClick = { val names = DesignStudioEngine.templates().map { template -> val json = DesignStudioEngine.toJson(template); val filename = "design_${template.id}_${System.currentTimeMillis()}.json"; context.openFileOutput(filename, android.content.Context.MODE_PRIVATE).use { it.write(json.toByteArray(Charsets.UTF_8)) }; filename }; val result = "তিনটি editable Design Studio JSON template তৈরি হয়েছে:\\n" + names.joinToString("\\n"); messages.add(ChatMessage(result, false)); conversationStore.addMessage(currentChatId, "assistant", result); status = "৩টি Design template saved" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("৩টি Design Studio টেমপ্লেট তৈরি") }
+                OutlinedButton(onClick = { val names = DesignStudioEngine.templates().map { template -> val json = DesignStudioEngine.toJson(template); val filename = "design_${template.id}_${System.currentTimeMillis()}.json"; context.openFileOutput(filename, android.content.Context.MODE_PRIVATE).use { it.write(json.toByteArray(Charsets.UTF_8)) }; filename }; val result = "তিনটি editable Design Studio JSON template তৈরি হয়েছে:\n" + names.joinToString("\n"); messages.add(ChatMessage(result, false)); conversationStore.addMessage(currentChatId, "assistant", result); status = "৩টি Design template saved" }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("৩টি Design Studio টেমপ্লেট তৈরি") }
                 Text("সাম্প্রতিক চ্যাট", modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
                 sessions.forEach { session ->
                     NavigationDrawerItem(
@@ -1082,7 +1082,7 @@ private fun AssistantScreen() {
                     enabled = !busy,
                     modifier = Modifier.padding(end = 4.dp)
                 ) { Text("স্ক্রিন ক্যাপচার") }
-                FilledTonalButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage(muntasirGreeting("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }), false)) }) {
+                FilledTonalButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage(muntasirGreeting("Personal Brain\n" + facts.joinToString("\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }), false)) }) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Brain")
                 }
                 FilterChip(selected = imageMode, onClick = { imageMode = !imageMode; if (imageMode) searchMode = false }, label = { Text("ছবি") })
