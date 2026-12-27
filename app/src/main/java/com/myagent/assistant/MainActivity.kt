@@ -123,7 +123,7 @@ private fun AssistantScreen() {
     var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
 
-    LaunchedEffect(endpoint) {
+    LaunchedEffect(Unit) {
         providerStatus = "AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…"
         providerStatus = runCatching {
             withContext(Dispatchers.IO) {
