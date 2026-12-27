@@ -24,7 +24,12 @@ object DocumentTextIndex {
             if (end < clean.length && end > 0 && Character.isHighSurrogate(clean[end - 1]) &&
                 Character.isLowSurrogate(clean[end])) end--
             val part = clean.substring(start, end).trim()
-            if (part.isNotBlank()) chunks += DocumentChunk(chunks.size, part)
+            if (part.isNotBlank()) {
+                require(DocumentTextPolicy.acceptsChunkCount(chunks.size + 1)) {
+                    "ডকুমেন্ট থেকে সর্বোচ্চ ১,০০০টি chunk তৈরি করা যাবে।"
+                }
+                chunks += DocumentChunk(chunks.size, part)
+            }
             if (end >= clean.length) break
             start = (end - overlap).coerceAtLeast(start + 1)
         }
@@ -32,8 +37,15 @@ object DocumentTextIndex {
     }
 
     fun search(text: String, query: String, maxResults: Int = 4, maxChars: Int = 3000): List<DocumentChunk> {
+        require(DocumentTextPolicy.acceptsQueryLength(query.length)) {
+            "সার্চের query সর্বোচ্চ ৫০০ অক্ষরের হতে পারবে।"
+        }
+        if (maxResults <= 0) return emptyList()
+        require(DocumentTextPolicy.acceptsResultLimit(maxResults)) {
+            "সর্বোচ্চ ২০টি search result চাওয়া যাবে।"
+        }
         val terms = tokens(query)
-        if (terms.isEmpty() || maxResults <= 0) return emptyList()
+        if (terms.isEmpty()) return emptyList()
         return chunk(text, maxChars).map { chunk ->
             val contentTerms = tokens(chunk.text)
             chunk.copy(score = terms.count { term -> contentTerms.any { it == term || it.startsWith(term) } })
