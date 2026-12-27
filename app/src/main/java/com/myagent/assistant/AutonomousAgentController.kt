@@ -81,7 +81,27 @@ class AutonomousAgentController {
         if (moneyAction) {
             return ActionResult(false, "click_text", "নিরাপত্তার জন্য বাজি/স্পিন/ডিপোজিট/টাকা লেনদেনের বোতাম স্বয়ংক্রিয়ভাবে চাপা হবে না।")
         }
-        return perform("click_text") { AgentAccessibilityService.clickVisibleText(label) }
+        if (stopped) return ActionResult(false, "click_text", "কাজটি বন্ধ করা হয়েছে।")
+        if (!AgentAccessibilityService.isEnabled()) {
+            return ActionResult(false, "click_text", "ফোনের Accessibility অনুমতি চালু নেই।")
+        }
+        if (actionsInCurrentTask >= MAX_ACTIONS_PER_TASK) {
+            stopped = true
+            return ActionResult(false, "click_text", "নিরাপত্তার জন্য এই কাজের অ্যাকশন সীমা শেষ হয়েছে।")
+        }
+        actionsInCurrentTask += 1
+        return when (AgentAccessibilityService.clickVisibleText(label)) {
+            AgentAccessibilityService.ClickResult.CLICKED ->
+                ActionResult(true, "click_text", "মিল পাওয়া বাটনে চাপ দেওয়া হয়েছে; পরের স্ক্রিন যাচাই করুন।")
+            AgentAccessibilityService.ClickResult.NOT_FOUND ->
+                ActionResult(false, "click_text", "এই লেখার সঙ্গে মেলে এমন দৃশ্যমান বাটন পাওয়া যায়নি।")
+            AgentAccessibilityService.ClickResult.AMBIGUOUS ->
+                ActionResult(false, "click_text", "একাধিক বাটনে এই লেখার মিল আছে; ভুল বাটন এড়াতে কিছু চাপা হয়নি।")
+            AgentAccessibilityService.ClickResult.UNAVAILABLE ->
+                ActionResult(false, "click_text", "সক্রিয় স্ক্রিন পড়া যাচ্ছে না; অ্যাপ/Accessibility অবস্থা পরীক্ষা করুন।")
+            AgentAccessibilityService.ClickResult.FAILED ->
+                ActionResult(false, "click_text", "মিল পাওয়া বাটনে Android চাপ দিতে পারেনি।")
+        }
     }
 
     fun tap(x: Float, y: Float): ActionResult = perform("tap") {
