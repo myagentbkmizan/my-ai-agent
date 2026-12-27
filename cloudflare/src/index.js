@@ -39,7 +39,27 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "hybrid", brain: "my-ai-hybrid-v1", languageModel: env.GEMINI_API_KEY ? "gemini-optional" : "local-only", model: MODEL, fallbackModel: FALLBACK_MODEL, aiConfigured: Boolean(env.GEMINI_API_KEY) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/agents") return json({ brain: "my-ai-hybrid-v1", agents: Object.keys(AGENTS) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/models") return json({ defaultProvider: "gemini", providers: listProviders(env) }, 200, origin);
-    if (request.method === "GET" && url.pathname === "/capabilities") return json({ agents: Object.keys(AGENTS), capabilities: { chat: true, multiProvider: true, fileTextAnalysis: true, imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY), imageGeneration: false, webSearch: false, androidControl: false, scheduledAutomation: false, localPersonalMemory: true }, providers: listProviders(env) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/capabilities") return json({ agents: Object.keys(AGENTS), capabilities: { chat: true, multiProvider: true, fileTextAnalysis: true, imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY), imageGeneration: Boolean(env.OPENAI_API_KEY), webSearch: Boolean(env.BRAVE_SEARCH_API_KEY), androidControl: false, scheduledAutomation: false, localPersonalMemory: true }, providers: listProviders(env) }, 200, origin);
+    if (request.method === "POST" && url.pathname === "/image") {
+      if (!env.OPENAI_API_KEY) return json({ error: "Image generation is not configured. Add OPENAI_API_KEY as a Cloudflare Worker secret." }, 503, origin);
+      let imageBody;
+      try { imageBody = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
+      const prompt = String(imageBody?.prompt || "").trim();
+      if (!prompt) return json({ error: "ছবি তৈরির বর্ণনা লিখুন।" }, 400, origin);
+      if (prompt.length > 4000) return json({ error: "ছবির বর্ণনা ৪০০০ অক্ষরের মধ্যে রাখুন।" }, 413, origin);
+      try {
+        const response = await fetch("https://api.openai.com/v1/images/generations", {
+          method: "POST", headers: { "Authorization": "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ model: env.OPENAI_IMAGE_MODEL || "gpt-image-1", prompt, size: "1024x1024", quality: "medium", output_format: "png" }),
+          signal: AbortSignal.timeout(55000)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) return json({ error: "Image provider error (" + response.status + "): " + String(result?.error?.message || "request failed").slice(0, 300) }, 502, origin);
+        const image = result?.data?.[0]?.b64_json;
+        if (!image) return json({ error: "Image provider returned no image data." }, 502, origin);
+        return json({ image, mimeType: "image/png", provider: "openai", model: env.OPENAI_IMAGE_MODEL || "gpt-image-1" }, 200, origin);
+      } catch (error) { return json({ error: String(error.message || "Image generation failed").slice(0, 300) }, 504, origin); }
+    }
     if (request.method === "GET" && url.pathname === "/brain") return json({ name: "My AI Hybrid Brain", version: 1, modules: ["intent-analysis", "task-planner", "agent-router", "local-fallback"], languageModelOptional: true }, 200, origin);
     if (request.method !== "POST" || url.pathname !== "/chat") return json({ error: "Not found" }, 404, origin);
     let body;
