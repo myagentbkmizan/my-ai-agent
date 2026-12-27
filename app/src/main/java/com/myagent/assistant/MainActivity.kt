@@ -45,6 +45,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.zip.ZipInputStream
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,6 +106,9 @@ private fun AssistantScreen() {
     var providerStatus by remember { mutableStateOf("AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…") }
     var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
     val memoryStore = remember { PersonalMemoryStore(prefs) }
+    val hybridBrain = remember { HybridBrainEngine(prefs) }
+    val taskEngine = remember { LocalTaskEngine(context) }
+    var projectFolderUri by remember { mutableStateOf(prefs.getString("project_folder_uri", null)) }
     val conversationStore = remember { ConversationStore(prefs) }
     val initialChatId = remember {
         if (conversationStore.sessions().isNotEmpty()) conversationStore.activeId()
@@ -203,6 +209,16 @@ private fun AssistantScreen() {
         }
     }
 
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            projectFolderUri = uri.toString()
+            prefs.edit().putString("project_folder_uri", projectFolderUri).apply()
+            val files = LocalCodingWorkspace(context).listFiles(uri)
+            status = "কোড Workspace যুক্ত: ${files.size}টি ফাইল পাওয়া গেছে।"
+        }
+    }
+
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) draft = spoken
@@ -235,7 +251,7 @@ private fun AssistantScreen() {
         return null
     }
 
-    fun memoryContext(query: String): String = memoryStore.context(query)
+    fun memoryContext(query: String): String = listOf(memoryStore.context(query), hybridBrain.context(query)).filter { it.isNotBlank() }.joinToString("\\n")
 
     fun generateImage() {
         val prompt = draft.trim()
@@ -338,7 +354,7 @@ private fun AssistantScreen() {
         }
     }
 
-    fun processAppLaunch(text: String): String? {
+    fun processReminderCommand(text: String): String? {\n        val clean = text.trim()\n        if (clean.matches(Regex("^(রিমাইন্ডার|reminders?)( দেখাও| তালিকা)?$", RegexOption.IGNORE_CASE))) {\n            val items = taskEngine.list()\n            return if (items.isEmpty()) "এখন কোনো সক্রিয় রিমাইন্ডার নেই।" else items.joinToString("\\n") { "• ${it.title} — ${java.time.Instant.ofEpochMilli(it.triggerAt).atZone(ZoneId.systemDefault()).toLocalDateTime()}" }\n        }\n        val match = Regex("^(?:রিমাইন্ডার|remind me)\\\\s*[:：]?\\\\s*(\\\\d{4}-\\\\d{2}-\\\\d{2}\\\\s+\\\\d{2}:\\\\d{2})\\\\s*[|｜-]\\\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean) ?: return null\n        return try {\n            val date = LocalDateTime.parse(match.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))\n            val alarmAt = date.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()\n            val saved = taskEngine.schedule(match.groupValues[2], alarmAt)\n            if (saved == null) "রিমাইন্ডারের সময় ভবিষ্যতের হতে হবে।" else "রিমাইন্ডার ফোনে সংরক্ষণ হয়েছে: ${saved.title} — ${date}"\n        } catch (_: Exception) { "তারিখের ফরম্যাট ঠিক হয়নি। এভাবে লিখুন: রিমাইন্ডার 2026-12-29 09:00 | কাজের নাম" }\n    }\n\n    fun processAppLaunch(text: String): String? {
         val value = text.trim().lowercase(Locale.ROOT)
         if (!Regex("(খোলো|খুলে দাও|ওপেন করো|চালু করো|open|launch)").containsMatchIn(value)) return null
         val packageName = when {
@@ -378,7 +394,7 @@ private fun AssistantScreen() {
                 status = "ফোনের অ্যাপ চালু করার নির্দেশ সম্পন্ন"
                 return
             }
-            val memoryReply = processMemoryCommand(text)
+            val reminderReply = processReminderCommand(text)\n            if (reminderReply != null) {\n                messages.add(ChatMessage(text, true)); messages.add(ChatMessage(reminderReply, false))\n                conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", reminderReply)\n                sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল রিমাইন্ডার আপডেট হয়েছে"; return\n            }\n            val memoryReply = processMemoryCommand(text)
             if (memoryReply != null) {
                 messages.add(ChatMessage(text, true))
                 messages.add(ChatMessage(memoryReply, false))
@@ -484,7 +500,7 @@ private fun AssistantScreen() {
                     Spacer(Modifier.width(8.dp))
                     Text("নতুন চ্যাট")
                 }
-                Text("সাম্প্রতিক চ্যাট", modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (AgentAccessibilityService.isEnabled()) "ফোন নিয়ন্ত্রণ চালু" else "Accessibility চালু করুন") }\n                OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(if (projectFolderUri == null) "কোড ফোল্ডার নির্বাচন" else "কোড Workspace খুলুন") }\n                OutlinedButton(onClick = {\n                    val template = DesignStudioEngine.templates().first()\n                    val document = DesignStudioEngine.toJson(template)\n                    messages.add(ChatMessage("Design Studio টেমপ্লেট: ${template.title}\\n$document", false))\n                    conversationStore.addMessage(currentChatId, "assistant", "Design Studio টেমপ্লেট ${template.title} তৈরি হয়েছে।\\n$document")\n                    status = "লোকাল ডিজাইন ডকুমেন্ট তৈরি হয়েছে"\n                }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Design Studio টেমপ্লেট") }\n                Text("সাম্প্রতিক চ্যাট", modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
                 sessions.forEach { session ->
                     NavigationDrawerItem(
                         label = { Text(session.title, maxLines = 1) },
@@ -599,9 +615,9 @@ private fun AssistantScreen() {
                     }
                 }
             }
-            Text("নির্বাচিত Provider চালাতে Cloudflare Worker-এ সংশ্লিষ্ট API Key যোগ করতে হবে।", style = MaterialTheme.typography.labelSmall)
+            Text("লোকাল Brain, Memory, Coding Workspace ও রিমাইন্ডার API ছাড়াই চলে। AI Provider-ভিত্তিক উত্তর এখনো API-নির্ভর।", style = MaterialTheme.typography.labelSmall)
             Text(providerStatus, style = MaterialTheme.typography.labelSmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {\n                TextButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }, false)) }) { Text("Brain") }
                 TextButton(onClick = { imageMode = !imageMode; if (imageMode) searchMode = false; status = if (imageMode) "ছবি তৈরির মোড" else "চ্যাট মোড" }) {
                     Text(if (imageMode) "চ্যাট মোড" else "✦ ছবি তৈরি")
                 }
