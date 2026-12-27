@@ -227,29 +227,23 @@ class FloatingAgentService : Service() {
             val result = actionController.typeText(type.groupValues[1].trim())
             return result.message
         }
-        val tapMatch = Regex("^(?:ট্যাপ|tap)\\s*[:：]?\\s*(-?\\d+(?:\\.\\d+)?)\\s*[,， ]\\s*(-?\\d+(?:\\.\\d+)?)$", RegexOption.IGNORE_CASE).matchEntire(value)
-        if (tapMatch != null) {
-            val x = tapMatch.groupValues[1].toFloatOrNull()
-            val y = tapMatch.groupValues[2].toFloatOrNull()
-            val metrics = resources.displayMetrics
-            if (x == null || y == null || !x.isFinite() || !y.isFinite() ||
-                x < 0f || y < 0f || x >= metrics.widthPixels || y >= metrics.heightPixels) {
+        val metrics = resources.displayMetrics
+        val tap = AgentCoordinateCommandParser.parseTap(value)
+        if (tap != null) {
+            if (!ScreenCoordinateValidator.isPointWithin(tap.x, tap.y, metrics.widthPixels, metrics.heightPixels)) {
                 return "ট্যাপের স্থান ভুল। স্ক্রিনের মধ্যে থাকা x,y পিক্সেল স্থান দিন; উদাহরণ: ট্যাপ: 300,700"
             }
-            return actionController.tap(x, y).message
+            return actionController.tap(tap.x, tap.y).message
         }
-        val swipeMatch = Regex("^(?:সোয়াইপ|swipe)\\s*[:：]?\\s*(-?\\d+(?:\\.\\d+)?)\\s*[,， ]\\s*(-?\\d+(?:\\.\\d+)?)\\s*[,， ]\\s*(-?\\d+(?:\\.\\d+)?)\\s*[,， ]\\s*(-?\\d+(?:\\.\\d+)?)$", RegexOption.IGNORE_CASE).matchEntire(value)
-        if (swipeMatch != null) {
-            val coords = swipeMatch.groupValues.drop(1).map { it.toFloatOrNull() }
-            val metrics = resources.displayMetrics
-            if (coords.any { it == null || !it.isFinite() } ||
-                coords[0]!! < 0f || coords[1]!! < 0f ||
-                coords[2]!! < 0f || coords[3]!! < 0f ||
-                coords[0]!! >= metrics.widthPixels || coords[2]!! >= metrics.widthPixels ||
-                coords[1]!! >= metrics.heightPixels || coords[3]!! >= metrics.heightPixels) {
+        val swipe = AgentCoordinateCommandParser.parseSwipe(value)
+        if (swipe != null) {
+            if (!ScreenCoordinateValidator.isSwipeWithin(
+                    swipe.startX, swipe.startY, swipe.endX, swipe.endY,
+                    metrics.widthPixels, metrics.heightPixels
+                )) {
                 return "সোয়াইপের স্থান ভুল। চারটি x,y পিক্সেল স্থান স্ক্রিনের মধ্যে দিন; উদাহরণ: সোয়াইপ: 300,900,300,300"
             }
-            return actionController.swipe(coords[0]!!, coords[1]!!, coords[2]!!, coords[3]!!).message
+            return actionController.swipe(swipe.startX, swipe.startY, swipe.endX, swipe.endY).message
         }
         if (normalized in setOf("নিচে স্ক্রল করো", "স্ক্রল করো", "scroll down")) {
             return actionController.scroll(true).message
