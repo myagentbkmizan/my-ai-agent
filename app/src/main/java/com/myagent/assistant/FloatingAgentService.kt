@@ -232,10 +232,25 @@ class FloatingAgentService : Service() {
         if (normalized in setOf("স্ক্রিন বিশ্লেষণ করো", "বর্তমান স্ক্রিন বিশ্লেষণ করো", "দেখো এখন স্ক্রিনে কী আছে")) {
             val observation = actionController.observe()
             if (!observation.accessibilityEnabled) return "ফোনের Accessibility অনুমতি চালু নেই। Settings থেকে মুনতাসীর Accessibility চালু করুন।"
-            return "বর্তমান স্ক্রিনের পাঠযোগ্য লেখা:\n" +
+            val screenChanges = observation.changes?.let { diff ->
+                buildString {
+                    append("\\n\\nস্ক্রিনে পরিবর্তন: ")
+                    if (!diff.hasChanged) append("আগের পর্যবেক্ষণের তুলনায় দৃশ্যমান পরিবর্তন নেই।")
+                    else {
+                        append("নতুন ${diff.added.size}, সরানো ${diff.removed.size}, পরিবর্তিত ${diff.changed.size}টি উপাদান।")
+                        if (diff.packageChanged) append(" অ্যাপ/প্যাকেজ পরিবর্তিত হয়েছে।")
+                    }
+                    if (diff.errorMessages.isNotEmpty()) {
+                        append("\\nসম্ভাব্য ত্রুটি: ")
+                        append(diff.errorMessages.joinToString(" | "))
+                    }
+                }
+            }.orEmpty()
+            return "বর্তমান স্ক্রিনের পাঠযোগ্য লেখা:\\n" +
                 observation.screenText.ifBlank { "স্ক্রিনে পাঠযোগ্য লেখা পাওয়া যায়নি।" }.take(6000) +
-                "\n\nদৃশ্যমান কন্ট্রোল:\n" +
-                observation.visibleControls.take(40).joinToString("\n").ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }
+                "\\n\\nদৃশ্যমান কন্ট্রোল:\\n" +
+                observation.visibleControls.take(40).joinToString("\\n").ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" } +
+                screenChanges
         }
         val click = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(value)
         if (click != null) {
