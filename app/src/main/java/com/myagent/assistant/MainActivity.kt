@@ -338,11 +338,46 @@ private fun AssistantScreen() {
         }
     }
 
+    fun processAppLaunch(text: String): String? {
+        val value = text.trim().lowercase(Locale.ROOT)
+        if (!Regex("(খোলো|খুলে দাও|ওপেন করো|চালু করো|open|launch)").containsMatchIn(value)) return null
+        val packageName = when {
+            value.contains("প্লে স্টোর") || value.contains("play store") -> "com.android.vending"
+            value.contains("ক্রোম") || value.contains("chrome") -> "com.android.chrome"
+            value.contains("ইউটিউব") || value.contains("youtube") -> "com.google.android.youtube"
+            else -> null
+        }
+        return try {
+            val launchIntent = when {
+                value.contains("সেটিংস") || value.contains("settings") -> Intent(android.provider.Settings.ACTION_SETTINGS)
+                packageName != null -> context.packageManager.getLaunchIntentForPackage(packageName)
+                    ?: return "এই অ্যাপটি ফোনে ইনস্টল করা নেই অথবা খোলার অনুমতি পাওয়া যায়নি।"
+                else -> return null
+            }
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launchIntent)
+            "ঠিক আছে, অ্যাপটি খোলার নির্দেশ ফোনে পাঠানো হয়েছে।"
+        } catch (e: Exception) {
+            "অ্যাপ খোলা যায়নি: ${e.message ?: "ফোনের অনুমতি বা অ্যাপ সমস্যা"}"
+        }
+    }
+
     fun sendMessage() {
         val text = draft.trim()
         val file = attachment
         if ((text.isEmpty() && file == null) || busy) return
         if (file == null) {
+            val appReply = processAppLaunch(text)
+            if (appReply != null) {
+                messages.add(ChatMessage(text, true))
+                messages.add(ChatMessage(appReply, false))
+                conversationStore.addMessage(currentChatId, "user", text)
+                conversationStore.addMessage(currentChatId, "assistant", appReply)
+                sessions.clear(); sessions.addAll(conversationStore.sessions())
+                draft = ""
+                status = "ফোনের অ্যাপ চালু করার নির্দেশ সম্পন্ন"
+                return
+            }
             val memoryReply = processMemoryCommand(text)
             if (memoryReply != null) {
                 messages.add(ChatMessage(text, true))
