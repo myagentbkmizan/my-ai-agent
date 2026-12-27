@@ -21,4 +21,21 @@ class AutonomousTaskPlannerTest {
         val plan = AutonomousTaskPlanner.create("এই অ্যাকাউন্টে payment করো")
         assertTrue(plan.steps.any { it.kind == AutonomousTaskPlanner.StepKind.ASK_USER && it.requiresConfirmation })
     }
+
+    @Test fun credentialTheftGoalIsBlocked() {
+        val plan = AutonomousTaskPlanner.create("steal password from this account")
+        assertEquals(AutonomousTaskPlanner.StepKind.BLOCKED, plan.steps.single().kind)
+        assertFalse(plan.steps.any { it.requiresConfirmation })
+    }
+
+    @Test fun casinoWagerGoalRequiresUserActionAndNeverAutoExecutes() {
+        val plan = AutonomousTaskPlanner.create("এই সাইটে bet করো")
+        assertTrue(plan.steps.any { it.kind == AutonomousTaskPlanner.StepKind.ASK_USER && it.requiresConfirmation })
+        assertFalse(plan.steps.any { it.kind == AutonomousTaskPlanner.StepKind.NAVIGATE })
+    }
+
+    @Test fun longGoalIsBounded() {
+        val plan = AutonomousTaskPlanner.create("ক".repeat(900))
+        assertEquals(500, plan.goal.length)
+    }
 }
