@@ -1,5 +1,6 @@
 // Cloudflare Workers entry point for My AI Agent API.
 const MODEL = "gemini-3.8-flash";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const AGENTS = {
   coordinator: "You are the Coordinator Agent. Understand the user's goal, route to a specialist, and give a practical answer in the user's language.",
   phone: "You are the Phone Assistant. Help with Android tasks. Actual device actions are only possible through an explicitly enabled Android Accessibility service and user confirmation. Never claim you controlled the phone.",
@@ -39,8 +40,15 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, provider: "gemini", model: MODEL, aiConfigured: Boolean(env.GEMINI_API_KEY), deployment: "my-ai-agent-diag-20261227-a" }, 200, origin);
+      return json({
+        ok: true,
+        provider: "gemini",
+        model: MODEL,
+        fallbackModel: FALLBACK_MODEL,
+        aiConfigured: Boolean(env.GEMINI_API_KEY)
+      }, 200, origin);
     }
     if (request.method === "GET" && url.pathname === "/agents") {
       return json({ agents: Object.keys(AGENTS) }, 200, origin);
@@ -48,9 +56,14 @@ export default {
     if (request.method !== "POST" || url.pathname !== "/chat") {
       return json({ error: "Not found" }, 404, origin);
     }
-    if (!env.GEMINI_API_KEY) return json({ error: "Cloudflare Worker secret GEMINI_API_KEY is missing.", diagnostic: "my-ai-agent-diag-20261227-a", secretPresent: false }, 503, origin);
+    if (!env.GEMINI_API_KEY) {
+      return json({ error: "Cloudflare Worker secret GEMINI_API_KEY is missing.", secretPresent: false }, 503, origin);
+    }
+
     let body;
-    try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
+    try { body = await request.json(); }
+    catch { return json({ error: "Invalid JSON body." }, 400, origin); }
+
     const message = String(body?.message || "").trim();
     if (!message) return json({ error: "বার্তা লিখুন।" }, 400, origin);
     if (message.length > 12000) return json({ error: "বার্তাটি অনেক বড়।" }, 413, origin);
@@ -59,50 +72,68 @@ export default {
     const instructions = "You are My AI Agent, a Bengali-first personal assistant. Reply in the user's language. " +
       AGENTS[agent] +
       " Be honest about limitations. Ask confirmation before consequential actions. Do not facilitate gambling, betting, or real-money game automation.";
+
     try {
       const history = Array.isArray(body?.history) ? body.history.slice(-16) : [];
       const contents = history
         .filter(turn => (turn?.role === "user" || turn?.role === "model") && typeof turn?.text === "string" && turn.text.trim())
         .map(turn => ({ role: turn.role, parts: [{ text: turn.text.slice(0, 6000) }] }));
-      if (!contents.length || contents[contents.length - 1]?.role !== "user" || contents[contents.length - 1]?.parts?.[0]?.text !== message) {
+
+      if (!contents.length || contents[contents.length - 1]?.role !== "user" ||
+          contents[contents.length - 1]?.parts?.[0]?.text !== message) {
         contents.push({ role: "user", parts: [{ text: message }] });
       }
+
       const payload = JSON.stringify({
         system_instruction: { parts: [{ text: instructions }] },
         contents,
         generationConfig: { maxOutputTokens: 2048 }
       });
-      // Retry transient 503 overloads, then try the lighter supported model once.
-      const models = [MODEL, "gemini-3.5-flash-lite"];
+
       let response, result, usedModel = MODEL;
-      for (const model of models) {
+      for (const model of [MODEL, FALLBACK_MODEL]) {
         usedModel = model;
-        const attempts = model === MODEL ? 3 : 1;
+        const attempts = model === MODEL ? 2 : 1;
         for (let attempt = 0; attempt < attempts; attempt++) {
-          response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-            body: payload
-          });
+          response = await fetch(
+            "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": env.GEMINI_API_KEY
+              },
+              body: payload
+            }
+          );
           result = await response.json().catch(() => ({}));
-          if (response.ok || response.status !== 503) break;
-          if (attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
+          if (response.ok) break;
+          if (attempt < attempts - 1 && (response.status === 429 || response.status === 503)) {
+            await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+            continue;
+          }
+          break;
         }
-        if (response.ok || response.status !== 503) break;
+        if (response.ok) break;
+        // Try the lighter model if the primary model is unavailable, overloaded, or denied.
+        if (model === MODEL && [403, 404, 429, 503].includes(response.status)) continue;
+        break;
       }
-      if (!response.ok) {
+
+      if (!response?.ok) {
         const providerMessage = String(result?.error?.message || "No details returned by Gemini").slice(0, 350);
-        console.error("Gemini API error", response.status, JSON.stringify(result).slice(0, 1200));
+        console.error("Gemini API error", response?.status, JSON.stringify(result).slice(0, 1200));
         let hint = "Gemini API request failed.";
-        if (response.status === 400) hint = "Gemini rejected the request or API key configuration (HTTP 400).";
-        else if (response.status === 401 || response.status === 403) hint = "Gemini API key is invalid, restricted, or does not have API access (HTTP " + response.status + ").";
-        else if (response.status === 404) hint = "Gemini model or API endpoint was not found (HTTP 404).";
-        else if (response.status === 429) hint = "Gemini API quota or rate limit exceeded (HTTP 429).";
-        else if (response.status >= 500) hint = "Google Gemini is temporarily overloaded; retry and fallback model also failed (HTTP " + response.status + ").";
-        return json({ error: hint, providerStatus: response.status, providerMessage, model: usedModel }, 502, origin);
+        if (response?.status === 400) hint = "Gemini rejected the request or API key configuration (HTTP 400).";
+        else if (response?.status === 401 || response?.status === 403) hint = "Gemini API key is invalid, restricted, or does not have API access (HTTP " + response.status + ").";
+        else if (response?.status === 404) hint = "Gemini model or API endpoint was not found (HTTP 404).";
+        else if (response?.status === 429) hint = "Gemini API quota or rate limit exceeded (HTTP 429).";
+        else if (response?.status >= 500) hint = "Google Gemini is temporarily unavailable; both models failed (HTTP " + response.status + ").";
+        return json({ error: hint, providerStatus: response?.status, providerMessage, model: usedModel }, 502, origin);
       }
-      const reply = result?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
-      if (!reply) return json({ error: "AI কোনো উত্তর দেয়নি।" }, 502, origin);
+
+      const reply = result?.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
+      if (!reply) return json({ error: "AI কোনো উত্তর দেয়নি।", model: usedModel }, 502, origin);
       return json({ reply, agent, model: usedModel }, 200, origin);
     } catch (error) {
       console.error("Worker error", error);
