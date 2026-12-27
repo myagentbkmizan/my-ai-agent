@@ -93,6 +93,9 @@ object ExcelFileEngine {
                 entry = zip.nextEntry
             }
         }
+        require(entries.keys.any { it.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml")) }) {
+            "XLSX workbook-এ কোনো worksheet পাওয়া যায়নি।"
+        }
         val shared = entries["xl/sharedStrings.xml"]?.let { xml ->
             Regex("<si[^>]*>(.*?)</si>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(xml).map { si ->
                 Regex("<t[^>]*>(.*?)</t>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(si.groupValues[1])
@@ -122,6 +125,13 @@ object ExcelFileEngine {
                 val max = cells.keys.maxOrNull() ?: 0
                 (1..max).map { cells[it].orEmpty() }
             }.toList()
+            val columnCount = rows.maxOfOrNull { it.size } ?: 0
+            require(ExcelInputPolicy.acceptsDimensions(rows.size, columnCount)) {
+                "XLSX worksheet-এর row/column সীমা অতিক্রম করেছে।"
+            }
+            require(rows.all { row -> row.all(ExcelInputPolicy::acceptsCellText) }) {
+                "XLSX cell-এর লেখা ৩২,৭৬৭ অক্ষরের বেশি।"
+            }
             ("Sheet${index + 1}" to rows)
         }
         return WorkbookData(sheets)
