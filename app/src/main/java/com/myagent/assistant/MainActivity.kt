@@ -992,6 +992,43 @@ private fun AssistantScreen() {
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(
+                    onClick = {
+                        status = "বর্তমান স্ক্রিন ক্যাপচার হচ্ছে…"
+                        val started = AgentAccessibilityService.captureScreen { bitmap, error ->
+                            if (bitmap == null) {
+                                status = error ?: "স্ক্রিন ক্যাপচার ব্যর্থ। Accessibility চালু আছে কি না দেখুন।"
+                            } else {
+                                try {
+                                    val buffer = java.io.ByteArrayOutputStream()
+                                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, buffer)
+                                    val compressed = compressImageForAi(buffer.toByteArray())
+                                    if (compressed.size > 7 * 1024 * 1024) {
+                                        status = "স্ক্রিনশট ৭ MB সীমা ছাড়িয়েছে; পাঠানো হয়নি।"
+                                    } else {
+                                        val files = JSONArray().put(
+                                            JSONObject()
+                                                .put("mimeType", "image/jpeg")
+                                                .put("data", Base64.encodeToString(compressed, Base64.NO_WRAP))
+                                        )
+                                        attachment = AgentAttachment("বর্তমান স্ক্রিনশট.jpg", "application/json", files.toString(), "")
+                                        draft = "এই স্ক্রিনশটটি বিশ্লেষণ করো। কী দেখা যাচ্ছে, কোন গুরুত্বপূর্ণ লেখা ও বাটন আছে, এবং পরবর্তী নিরাপদ পদক্ষেপ কী হতে পারে বলো।"
+                                        status = "স্ক্রিনশট প্রস্তুত। পাঠালে Gemini Cloud-এ বিশ্লেষণ হবে।"
+                                    }
+                                } catch (error: Exception) {
+                                    status = "স্ক্রিনশট প্রস্তুত করা যায়নি: ${error.message ?: "অজানা ত্রুটি"}"
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                            }
+                        }
+                        if (!started && !AgentAccessibilityService.isEnabled()) {
+                            status = "আগে Android Accessibility অনুমতি চালু করুন।"
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.padding(end = 4.dp)
+                ) { Text("স্ক্রিন ক্যাপচার") }
                 FilledTonalButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage(muntasirGreeting("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }), false)) }) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Brain")
                 }
