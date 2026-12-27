@@ -416,7 +416,12 @@ private fun AssistantScreen() {
                 status = "ফোনের অ্যাপ চালু করার নির্দেশ সম্পন্ন"
                 return
             }
-            val reminderReply = processReminderCommand(text)\n            if (reminderReply != null) {\n                messages.add(ChatMessage(text, true)); messages.add(ChatMessage(reminderReply, false))\n                conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", reminderReply)\n                sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল রিমাইন্ডার আপডেট হয়েছে"; return\n            }\n            val memoryReply = processMemoryCommand(text)
+            val reminderReply = processReminderCommand(text)
+            if (reminderReply != null) {
+                messages.add(ChatMessage(text, true)); messages.add(ChatMessage(reminderReply, false))
+                conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", reminderReply)
+                sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল রিমাইন্ডার আপডেট হয়েছে"; return\n            }
+            val memoryReply = processMemoryCommand(text)
             if (memoryReply != null) {
                 messages.add(ChatMessage(text, true))
                 messages.add(ChatMessage(memoryReply, false))
@@ -554,10 +559,10 @@ private fun AssistantScreen() {
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
                 Text("এজেন্ট টুলস", modifier = Modifier.padding(18.dp), style = MaterialTheme.typography.titleSmall)
-                listOf("কোডিং ও ডেভেলপার", "ফাইল বিশ্লেষণ", "ছবি ও ডিজাইন", "ভয়েস সহকারী", "ফোন অটোমেশন").forEach { tool ->
-                    ListItem(headlineContent = { Text(tool) }, leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) })
+                AgentCapabilityRegistry.all.forEach { capability ->
+                    ListItem(headlineContent = { Text(capability.title) }, supportingContent = { Text(capability.note) }, leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) })
                 }
-                Text("টুলের কিছু ক্ষমতা এখনো ধাপে ধাপে যুক্ত হচ্ছে।", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall)
+                Text("লোকাল Brain: ${hybridBrain.count()}টি স্মৃতি • রিমাইন্ডার: ${taskEngine.list().size}টি", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall)
             }
         }
     ) {
@@ -623,7 +628,8 @@ private fun AssistantScreen() {
                         "deepseek" -> "DeepSeek"
                         "groq" -> "Groq"
                         "openrouter" -> "OpenRouter"
-                        else -> "Gemini (default)"
+                        "local" -> "Local Brain (API ছাড়া)"
+                        else -> "Gemini"
                     },
                     onValueChange = {},
                     readOnly = true,
@@ -633,7 +639,8 @@ private fun AssistantScreen() {
                 )
                 ExposedDropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
                     listOf(
-                        "gemini" to "Gemini (default)",
+                        "local" to "Local Brain (API ছাড়া)",
+                        "gemini" to "Gemini",
                         "openai" to "OpenAI",
                         "anthropic" to "Claude (Anthropic)",
                         "deepseek" to "DeepSeek",
@@ -644,14 +651,15 @@ private fun AssistantScreen() {
                             selectedProvider = id
                             prefs.edit().putString("ai_provider", id).apply()
                             providerMenuExpanded = false
-                            status = "$label নির্বাচন করা হয়েছে; Worker-এ API Key থাকতে হবে।"
+                            status = if (id == "local") "API-বিহীন Local Mode চালু হয়েছে।" else "$label চালাতে API Key লাগবে।"
                         })
                     }
                 }
             }
-            Text("লোকাল Brain, Memory, Coding Workspace ও রিমাইন্ডার API ছাড়াই চলে। AI Provider-ভিত্তিক উত্তর এখনো API-নির্ভর।", style = MaterialTheme.typography.labelSmall)
+            Text(if (selectedProvider == "local") "Local Mode-এ কোনো AI API বা Cloudflare backend কল হয় না।" else "নির্বাচিত AI Provider চালাতে API Key লাগবে।", style = MaterialTheme.typography.labelSmall)
             Text(providerStatus, style = MaterialTheme.typography.labelSmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {\n                TextButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }, false)) }) { Text("Brain") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }, false)) }) { Text("Brain") }
                 TextButton(onClick = { imageMode = !imageMode; if (imageMode) searchMode = false; status = if (imageMode) "ছবি তৈরির মোড" else "চ্যাট মোড" }) {
                     Text(if (imageMode) "চ্যাট মোড" else "✦ ছবি তৈরি")
                 }
