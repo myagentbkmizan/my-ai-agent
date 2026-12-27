@@ -56,6 +56,10 @@ class AutonomousAgentController {
         AgentAccessibilityService.tap(x, y)
     }
 
+    fun typeText(text: String): ActionResult = perform("type_text") {
+        text.isNotBlank() && AgentAccessibilityService.typeIntoFocusedField(text)
+    }
+
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): ActionResult = perform("swipe") {
         AgentAccessibilityService.swipe(x1, y1, x2, y2)
     }
