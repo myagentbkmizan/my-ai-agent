@@ -46,4 +46,13 @@ class TaskExecutionStateTest {
         val first = state.startNext()!!
         assertFalse(state.markVerified(first.index, " "))
     }
+
+    @Test
+    fun rejectsVerificationForUnknownOrNonRunningStep() {
+        val state = TaskExecutionState(AutonomousTaskPlanner.create("Open settings"))
+        assertFalse(state.markVerified(-1, "evidence"))
+        assertFalse(state.markVerified(0, "evidence"))
+        assertFalse(state.markFailed(0, "failure"))
+    }
+
 }
