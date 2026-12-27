@@ -237,6 +237,14 @@ class FloatingAgentService : Service() {
             actionController.beginTask()
             return actionController.back().message
         }
+        if (normalized in setOf("হোমে যাও", "হোম স্ক্রিনে যাও", "go home", "home")) {
+            actionController.beginTask()
+            return actionController.goHome().message
+        }
+        if (normalized in setOf("সাম্প্রতিক অ্যাপ দেখাও", "রিসেন্ট অ্যাপ খোলো", "recent apps", "open recents")) {
+            actionController.beginTask()
+            return actionController.openRecents().message
+        }
         return null
     }
 
