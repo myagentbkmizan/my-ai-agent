@@ -239,7 +239,7 @@ private fun AssistantScreen() {
 
     fun memoryContext(query: String): String = listOf(memoryStore.context(query), hybridBrain.context(query)).filter { it.isNotBlank() }.joinToString("\\n")
 
-    fun generateImage() {
+    fun generateImage() {\n        if (selectedProvider == "local") { status = "API ছাড়া নতুন ছবি রেন্ডার করা যায় না। Design Studio-র লোকাল টেমপ্লেট ব্যবহার করুন।"; return }
         val prompt = draft.trim()
         if (prompt.isBlank() || busy) return
         if (attachment != null) { status = "ছবি তৈরির আগে সংযুক্ত ফাইল বাদ দিন।"; return }
@@ -288,7 +288,7 @@ private fun AssistantScreen() {
         }
     }
 
-    fun searchWeb() {
+    fun searchWeb() {\n        if (selectedProvider == "local") { status = "API-বিহীন Local Mode-এ লাইভ ওয়েব সার্চ চালানো হয় না।"; return }
         val query = draft.trim()
         if (query.isBlank() || busy) return
         if (!endpoint.startsWith("https://")) { status = "নিরাপদ HTTPS backend URL দিন।"; return }
@@ -638,15 +638,7 @@ private fun AssistantScreen() {
                     modifier = Modifier.menuAnchor().fillMaxWidth()
                 )
                 ExposedDropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
-                    listOf(
-                        "local" to "Local Brain (API ছাড়া)",
-                        "gemini" to "Gemini",
-                        "openai" to "OpenAI",
-                        "anthropic" to "Claude (Anthropic)",
-                        "deepseek" to "DeepSeek",
-                        "groq" to "Groq",
-                        "openrouter" to "OpenRouter"
-                    ).forEach { (id, label) ->
+                    listOf("local" to "Local Brain (API ছাড়া)").forEach { (id, label) ->
                         DropdownMenuItem(text = { Text(label) }, onClick = {
                             selectedProvider = id
                             prefs.edit().putString("ai_provider", id).apply()
