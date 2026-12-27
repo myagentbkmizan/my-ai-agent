@@ -75,7 +75,7 @@ class LocalTaskEngine(private val context: Context) {
     internal fun removeFinished(id: String) {
         val old = read()
         val keep = JSONArray()
-        for (i in 0 until old.length()) if (old.optJSONObject(i)?.optString("id") != id) old.optJSONObject(i)?.let(keep::put)
+        for (i in 0 until old.length()) {\n            val item = old.optJSONObject(i) ?: continue\n            if (item.optString("id") != id) keep.put(item)\n        }
         context.getSharedPreferences("agent", 0).edit().putString(KEY, keep.toString()).apply()
     }
 
