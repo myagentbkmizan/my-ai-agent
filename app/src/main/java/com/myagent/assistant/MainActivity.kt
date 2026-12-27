@@ -435,7 +435,8 @@ private fun AssistantScreen() {
             if (reminderReply != null) {
                 messages.add(ChatMessage(text, true)); messages.add(ChatMessage(reminderReply, false))
                 conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", reminderReply)
-                sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল রিমাইন্ডার আপডেট হয়েছে"; return\n            }
+                sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল রিমাইন্ডার আপডেট হয়েছে"; return
+            }
             val memoryReply = processMemoryCommand(text)
             if (memoryReply != null) {
                 messages.add(ChatMessage(text, true))
