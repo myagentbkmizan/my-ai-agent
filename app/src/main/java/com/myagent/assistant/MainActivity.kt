@@ -588,7 +588,7 @@ private fun AssistantScreen() {
                 return
             }
         }
-        if (!endpoint.startsWith("https://")) {
+        if (selectedProvider != "local" && !endpoint.startsWith("https://")) {
             status = "নিরাপদ HTTPS backend URL দিন।"
             return
         }
