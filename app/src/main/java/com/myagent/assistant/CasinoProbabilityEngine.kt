@@ -55,8 +55,9 @@ object CasinoProbabilityEngine {
         val totalStake = stakePerRound * rounds
         val expectedReturn = totalStake * expectedMultiplier
         val expectedNet = totalStake * expectedNetMultiplier
+        val standardDeviation = stakePerRound * sqrt(varianceMultiplier)
         require(totalStake.isFinite() && expectedReturn.isFinite() && expectedNet.isFinite() &&
-            varianceMultiplier.isFinite()) {
+            varianceMultiplier.isFinite() && standardDeviation.isFinite()) {
             "এই ইনপুটে হিসাবের সীমা অতিক্রম হয়েছে।"
         }
 
@@ -67,7 +68,7 @@ object CasinoProbabilityEngine {
             expectedReturn = expectedReturn,
             expectedNet = expectedNet,
             houseEdgePercent = (1.0 - expectedMultiplier) * 100.0,
-            standardDeviationPerRound = stakePerRound * sqrt(varianceMultiplier)
+            standardDeviationPerRound = standardDeviation
         )
     }
 
