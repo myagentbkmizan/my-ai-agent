@@ -92,6 +92,8 @@ private fun AssistantScreen() {
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Cloudflare AI backend প্রস্তুত।") }
+    var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "gemini") ?: "gemini") }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
     var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
     val memoryStore = remember { PersonalMemoryStore(prefs) }
     val conversationStore = remember { ConversationStore(prefs) }
@@ -259,7 +261,7 @@ private fun AssistantScreen() {
                         conversation.dropLast(1).forEach { item ->
                             history.put(JSONObject().put("role", if (item.fromUser) "user" else "model").put("text", item.text))
                         }
-                        val requestBody = JSONObject().put("message", prompt).put("history", history)
+                        val requestBody = JSONObject().put("message", prompt).put("history", history).put("provider", selectedProvider)
                         if (file != null && file.data.isNotBlank()) {
                             requestBody.put("attachment", JSONObject().put("mimeType", file.mime).put("data", file.data).put("name", file.name))
                         }
@@ -392,6 +394,45 @@ private fun AssistantScreen() {
                 placeholder = { Text("https://your-server.example.com") },
                 singleLine = true, modifier = Modifier.fillMaxWidth()
             )
+            ExposedDropdownMenuBox(
+                expanded = providerMenuExpanded,
+                onExpandedChange = { providerMenuExpanded = !providerMenuExpanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = when (selectedProvider) {
+                        "openai" -> "OpenAI"
+                        "anthropic" -> "Claude (Anthropic)"
+                        "deepseek" -> "DeepSeek"
+                        "groq" -> "Groq"
+                        "openrouter" -> "OpenRouter"
+                        else -> "Gemini (default)"
+                    },
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("AI Model Provider") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) },
+                    modifier = Modifier.menuAnchor().fillMaxWidth()
+                )
+                ExposedDropdownMenu(expanded = providerMenuExpanded, onDismissRequest = { providerMenuExpanded = false }) {
+                    listOf(
+                        "gemini" to "Gemini (default)",
+                        "openai" to "OpenAI",
+                        "anthropic" to "Claude (Anthropic)",
+                        "deepseek" to "DeepSeek",
+                        "groq" to "Groq",
+                        "openrouter" to "OpenRouter"
+                    ).forEach { (id, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            selectedProvider = id
+                            prefs.edit().putString("ai_provider", id).apply()
+                            providerMenuExpanded = false
+                            status = "$label নির্বাচন করা হয়েছে; Worker-এ API Key থাকতে হবে।"
+                        })
+                    }
+                }
+            }
+            Text("নির্বাচিত Provider চালাতে Cloudflare Worker-এ সংশ্লিষ্ট API Key যোগ করতে হবে।", style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(messages) { message ->
