@@ -28,12 +28,9 @@ object ExcelFileEngine {
                 row.forEachIndexed { colIndex, raw ->
                     val ref = columnName(colIndex + 1) + (rowIndex + 1)
                     val value = raw.trim()
-                    val formula = value.startsWith("=") && value.length > 1
-                    val numeric = !formula && value.isNotEmpty() && value.toDoubleOrNull() != null
-                    if (formula) {
-                        append("<c r=\"").append(ref).append("\"><f>")
-                            .append(xmlEscape(value.drop(1))).append("</f></c>")
-                    } else if (numeric) {
+                    // User-provided text is data, never an executable spreadsheet formula.
+                    val numeric = value.isNotEmpty() && value.toDoubleOrNull() != null
+                    if (numeric) {
                         append("<c r=\"").append(ref).append("\"><v>").append(value).append("</v></c>")
                     } else {
                         append("<c r=\"").append(ref).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
