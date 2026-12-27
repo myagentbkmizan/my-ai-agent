@@ -9,8 +9,9 @@ import java.io.ByteArrayOutputStream
 /** On-device PDF creation uses Android's PDF renderer; text extraction uses PDFBox-Android. */
 object PdfFileEngine {
     fun createPdf(context: Context, text: String, title: String = "Muntasir document"): ByteArray {
-        require(text.isNotBlank()) { "PDF-এর লেখা খালি রাখা যাবে না।" }
-        val document = PdfDocument()
+        require(PdfInputPolicy.acceptsDocumentLength(text.length)) {
+            "PDF-এর লেখা ১ থেকে ২,০০,০০০ অক্ষরের মধ্যে হতে হবে।"
+        }
         val pageWidth = 595
         val pageHeight = 842
         val margin = 42f
@@ -37,6 +38,11 @@ object PdfFileEngine {
             }
             if (line.isNotEmpty()) lines.add(line.toString())
         }
+        val requiredPages = if (lines.size <= 42) 1 else 1 + (lines.size - 42 + 43) / 44
+        require(PdfInputPolicy.acceptsPageCount(requiredPages)) {
+            "PDF সর্বোচ্চ ৫০০ পৃষ্ঠা হতে পারবে।"
+        }
+        val document = PdfDocument()
         var pageNumber = 1
         var index = 0
         while (index < lines.size || pageNumber == 1) {
@@ -60,6 +66,12 @@ object PdfFileEngine {
     }
 
     fun extractText(context: Context, bytes: ByteArray, maxChars: Int = 50000): String {
+        require(PdfInputPolicy.acceptsInputSize(bytes.size)) {
+            "PDF ফাইল খালি অথবা ২৫ MB-এর বেশি।"
+        }
+        require(PdfInputPolicy.acceptsExtractLimit(maxChars)) {
+            "PDF থেকে পড়ার অক্ষরসীমা ১ থেকে ২,০০,০০০-এর মধ্যে হতে হবে।"
+        }
         PDFBoxBootstrap.ensureInitialized(context)
         val document = com.tom_roush.pdfbox.pdmodel.PDDocument.load(bytes)
         return try {
