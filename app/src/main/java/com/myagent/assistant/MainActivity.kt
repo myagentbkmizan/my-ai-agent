@@ -241,6 +241,7 @@ private fun AssistantScreen() {
         attachment = null
         busy = true
         status = "AI উত্তর তৈরি করছে…"
+        val requestChatId = currentChatId
         val conversation = messages.filterNot { !it.fromUser && it.text.startsWith("আসসালামু আলাইকুম!") }.takeLast(16)
         scope.launch {
             try {
@@ -271,8 +272,8 @@ private fun AssistantScreen() {
                         json.optString("reply").ifBlank { "AI কোনো উত্তর দেয়নি।" }
                     } finally { connection.disconnect() }
                 }
-                messages.add(ChatMessage(reply, false))
-                conversationStore.addMessage(currentChatId, "assistant", reply)
+                conversationStore.addMessage(requestChatId, "assistant", reply)
+                if (currentChatId == requestChatId) messages.add(ChatMessage(reply, false))
                 sessions.clear(); sessions.addAll(conversationStore.sessions())
                 status = "সংযুক্ত"
                 if (voiceEnabled) {
@@ -281,8 +282,8 @@ private fun AssistantScreen() {
                 }
             } catch (e: Exception) {
                 val errorReply = "দুঃখিত, সংযোগে সমস্যা হয়েছে: ${e.message ?: "অজানা সমস্যা"}"
-                messages.add(ChatMessage(errorReply, false))
-                conversationStore.addMessage(currentChatId, "assistant", errorReply)
+                conversationStore.addMessage(requestChatId, "assistant", errorReply)
+                if (currentChatId == requestChatId) messages.add(ChatMessage(errorReply, false))
                 sessions.clear(); sessions.addAll(conversationStore.sessions())
                 status = "সংযোগ ব্যর্থ"
             } finally { busy = false }
