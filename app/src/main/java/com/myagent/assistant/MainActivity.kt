@@ -225,7 +225,7 @@ private fun AssistantScreen() {
         val forgetMatch = Regex("^(ভুলে যাও|মুছে ফেলো|forget)\\s*[:：-]?\\s*(.*)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         if (storeMatch != null) { val fact = storeMatch.groupValues[2]; memoryStore.remember(fact); hybridBrain.learn(fact, "fact", "explicit-command"); return "তথ্যটি লোকাল Personal Brain-এ সংরক্ষণ হয়েছে।" }
         if (forgetMatch != null) { val target = forgetMatch.groupValues[2]; val old = memoryStore.forget(target); val removed = hybridBrain.remove(if (target.isBlank() || target.equals("সব", true) || target.equals("all", true)) "" else target); return "$old লোকাল Brain থেকে $removedটি রেকর্ড সরানো হয়েছে।" }
-        if (clean.matches(Regex("^(আমার )?(স্মৃতি|মেমোরি)( দেখাও| কী কী মনে আছে)?[?？]?$", RegexOption.IGNORE_CASE))) return memoryStore.listMemories() + "\\n" + "লোকাল Brain: " + hybridBrain.count() + "টি রেকর্ড"
+        if (clean.matches(Regex("^(আমার )?(স্মৃতি|মেমোরি)( দেখাও| কী কী মনে আছে)?[?？]?$", RegexOption.IGNORE_CASE))) return memoryStore.listMemories() + "\\nলোকাল Brain রেকর্ড:\\n" + hybridBrain.recall("", 30).joinToString("\\n") { "• $it" }
         val brainSave = Regex("^(জ্ঞান মনে রাখো|brain save)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
         if (brainSave != null) return if (hybridBrain.learn(brainSave.groupValues[2], "knowledge", "explicit-command")) "জ্ঞানভান্ডারে সংরক্ষণ হয়েছে।" else "তথ্যটি সংরক্ষণ করা যায়নি।"
         val brainSearch = Regex("^(জ্ঞান খোঁজো|brain search)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
