@@ -76,9 +76,9 @@ object ExcelFileEngine {
                 Regex("<c([^>]*)>(.*?)</c>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(rowMatch.groupValues[1]).forEach { cell ->
                     val attrs = cell.groupValues[1]
                     val body = cell.groupValues[2]
-                    val ref = Regex("""r="([A-Z]+)[0-9]+"""").find(attrs)?.groupValues?.get(1) ?: return@forEach
+                    val ref = Regex("r=\\\"([A-Z]+)[0-9]+\\\"").find(attrs)?.groupValues?.get(1) ?: return@forEach
                     val col = columnNumber(ref)
-                    val type = Regex("""t="([^"]+)"""").find(attrs)?.groupValues?.get(1)
+                    val type = Regex("t=\\\"([^\\\"]+)\\\"").find(attrs)?.groupValues?.get(1)
                     val formula = Regex("<f[^>]*>(.*?)</f>", setOf(RegexOption.DOT_MATCHES_ALL)).find(body)?.groupValues?.get(1)
                     val value = Regex("<v[^>]*>(.*?)</v>", setOf(RegexOption.DOT_MATCHES_ALL)).find(body)?.groupValues?.get(1)
                     val inline = Regex("<t[^>]*>(.*?)</t>", setOf(RegexOption.DOT_MATCHES_ALL)).find(body)?.groupValues?.get(1)
