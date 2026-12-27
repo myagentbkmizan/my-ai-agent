@@ -7,8 +7,15 @@ data class DocumentChunk(val index: Int, val text: String, val score: Int = 0)
 /** Bounded chunking and keyword retrieval for long extracted documents. */
 object DocumentTextIndex {
     fun chunk(text: String, maxChars: Int = 3000, overlap: Int = 250): List<DocumentChunk> {
-        require(maxChars >= 200) { "maxChars must be at least 200" }
-        require(overlap in 0 until maxChars) { "overlap must be smaller than maxChars" }
+        require(DocumentTextPolicy.acceptsDocumentLength(text.length)) {
+            "ডকুমেন্ট সর্বোচ্চ ২০,০০,০০০ অক্ষরের হতে পারবে।"
+        }
+        require(DocumentTextPolicy.acceptsChunkSize(maxChars)) {
+            "chunk size ২০০ থেকে ১০,০০০ অক্ষরের মধ্যে হতে হবে।"
+        }
+        require(DocumentTextPolicy.acceptsOverlap(overlap, maxChars)) {
+            "overlap chunk size-এর চেয়ে ছোট হতে হবে।"
+        }
         val clean = text.replace("\r\n", "\n").trim()
         if (clean.isBlank()) return emptyList()
         val chunks = mutableListOf<DocumentChunk>()
