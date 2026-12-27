@@ -18,8 +18,8 @@ class HybridBrainEngine(private val prefs: SharedPreferences) {
 
     @Synchronized
     fun learn(text: String, kind: String = "fact", source: String = "user"): Boolean {
-        val value = text.trim().take(3000)
-        if (value.length < 3 || isSensitive(value)) return false
+        val value = text.trim().take(HybridBrainPolicy.MAX_RECORD_CHARS)
+        if (!HybridBrainPolicy.acceptsRecordLength(value.length) || isSensitive(value)) return false
         val records = read()
         val normalized = normalize(value)
         for (i in 0 until records.length()) {
@@ -68,6 +68,13 @@ class HybridBrainEngine(private val prefs: SharedPreferences) {
     }
 
     fun recall(query: String, limit: Int = 8): List<String> {
+        require(HybridBrainPolicy.acceptsQueryLength(query.length)) {
+            "মেমোরি সার্চের query সর্বোচ্চ ৫০০ অক্ষরের হতে পারবে।"
+        }
+        if (limit <= 0) return emptyList()
+        require(HybridBrainPolicy.acceptsRecallLimit(limit)) {
+            "একবারে সর্বোচ্চ ২০টি স্মৃতি ফেরত নেওয়া যাবে।"
+        }
         val terms = tokenize(query)
         val records = read()
         val now = System.currentTimeMillis()
@@ -91,6 +98,9 @@ class HybridBrainEngine(private val prefs: SharedPreferences) {
 
     @Synchronized
     fun remove(query: String): Int {
+        require(HybridBrainPolicy.acceptsQueryLength(query.length)) {
+            "মেমোরি মুছতে দেওয়া query সর্বোচ্চ ৫০০ অক্ষরের হতে পারবে।"
+        }
         val old = read()
         val keep = JSONArray()
         var removed = 0
@@ -110,6 +120,7 @@ class HybridBrainEngine(private val prefs: SharedPreferences) {
 
     @Synchronized
     fun importJson(raw: String): Int {
+        if (!HybridBrainPolicy.acceptsImportLength(raw.length)) return 0
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return 0
         if (root.optString("schema") != "my-ai-hybrid-brain") return 0
         val incoming = root.optJSONArray("records") ?: return 0
