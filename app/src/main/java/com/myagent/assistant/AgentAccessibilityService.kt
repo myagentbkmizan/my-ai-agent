@@ -27,6 +27,8 @@ class AgentAccessibilityService : AccessibilityService() {
 
         fun tap(x: Float, y: Float): Boolean {
             val service = active ?: return false
+            val metrics = service.resources.displayMetrics
+            if (!ScreenCoordinateValidator.isPointWithin(x, y, metrics.widthPixels, metrics.heightPixels)) return false
             val path = Path().apply { moveTo(x, y) }
             val gesture = GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
@@ -36,6 +38,10 @@ class AgentAccessibilityService : AccessibilityService() {
 
         fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long = 350): Boolean {
             val service = active ?: return false
+            val metrics = service.resources.displayMetrics
+            if (!ScreenCoordinateValidator.isSwipeWithin(
+                    x1, y1, x2, y2, metrics.widthPixels, metrics.heightPixels
+                )) return false
             val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
             val gesture = GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(80, 1500)))
