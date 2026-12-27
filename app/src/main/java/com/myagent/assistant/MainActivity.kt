@@ -647,7 +647,21 @@ private fun AssistantScreen() {
                 value.contains("সেটিংস") || value.contains("settings") -> Intent(android.provider.Settings.ACTION_SETTINGS)
                 packageName != null -> context.packageManager.getLaunchIntentForPackage(packageName)
                     ?: return "এই অ্যাপটি ফোনে ইনস্টল করা নেই অথবা খোলার অনুমতি পাওয়া যায়নি।"
-                else -> return null
+                else -> {
+                    val requestedName = value.replace(Regex("(অ্যাপ্লিকেশন|অ্যাপ|খোলো|খুলে দাও|ওপেন করো|চালু করো|open|launch)"), " ").trim()
+                    if (requestedName.isBlank()) return null
+                    val matches = context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+                        .mapNotNull { info ->
+                            val label = context.packageManager.getApplicationLabel(info).toString()
+                            if (label.contains(requestedName, ignoreCase = true) || requestedName.contains(label, ignoreCase = true)) {
+                                info.packageName to label
+                            } else null
+                        }
+                    if (matches.size > 1) return "একাধিক অ্যাপ মিলে গেছে: " + matches.take(8).joinToString("、") { it.second } + "। কোনটি খুলব বলুন।"
+                    val match = matches.singleOrNull() ?: return "ইনস্টল করা অ্যাপের মধ্যে “$requestedName” পাওয়া যায়নি।"
+                    context.packageManager.getLaunchIntentForPackage(match.first)
+                        ?: return "“${match.second}” অ্যাপটি খোলা যায়নি।"
+                }
             }
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launchIntent)
