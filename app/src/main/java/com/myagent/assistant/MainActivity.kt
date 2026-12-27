@@ -94,6 +94,7 @@ private fun AssistantScreen() {
     var status by remember { mutableStateOf("Cloudflare AI backend প্রস্তুত।") }
     var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "gemini") ?: "gemini") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
+    var providerStatus by remember { mutableStateOf("AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…") }
     var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
     val memoryStore = remember { PersonalMemoryStore(prefs) }
     val conversationStore = remember { ConversationStore(prefs) }
@@ -116,6 +117,29 @@ private fun AssistantScreen() {
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
+
+    LaunchedEffect(endpoint) {
+        providerStatus = "AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…"
+        providerStatus = runCatching {
+            withContext(Dispatchers.IO) {
+                val connection = (URL(endpoint.trimEnd('/') + "/models").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000
+                }
+                try {
+                    val code = connection.responseCode
+                    val body = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                    if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                    val providers = JSONObject(body).optJSONArray("providers") ?: JSONArray()
+                    (0 until providers.length()).mapNotNull { i ->
+                        providers.optJSONObject(i)?.let { item ->
+                            val label = item.optString("label")
+                            "$label: " + if (item.optBoolean("configured")) "API Key আছে" else "API Key নেই"
+                        }
+                    }.joinToString(" • ")
+                } finally { connection.disconnect() }
+            }
+        }.getOrElse { "Provider status পাওয়া যায়নি: ${it.message ?: "সংযোগ সমস্যা"}" }
+    }
 
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { }
@@ -433,6 +457,7 @@ private fun AssistantScreen() {
                 }
             }
             Text("নির্বাচিত Provider চালাতে Cloudflare Worker-এ সংশ্লিষ্ট API Key যোগ করতে হবে।", style = MaterialTheme.typography.labelSmall)
+            Text(providerStatus, style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(messages) { message ->
