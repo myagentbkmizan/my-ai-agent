@@ -2,6 +2,8 @@ package com.myagent.assistant
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.BitmapFactory
+import java.io.File
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -12,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,7 +53,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-data class ChatMessage(val text: String, val fromUser: Boolean)
+data class ChatMessage(val text: String, val fromUser: Boolean, val imageFileName: String? = null)
 private data class AgentAttachment(val name: String, val mime: String, val data: String, val extractedText: String)
 
 private fun xmlText(xml: String): String = xml
@@ -94,6 +98,7 @@ private fun AssistantScreen() {
     var status by remember { mutableStateOf("Cloudflare AI backend প্রস্তুত।") }
     var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "gemini") ?: "gemini") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
+    var imageMode by remember { mutableStateOf(false) }
     var providerStatus by remember { mutableStateOf("AI Provider সংযোগের অবস্থা যাচাই হচ্ছে…") }
     var attachment by remember { mutableStateOf<AgentAttachment?>(null) }
     val memoryStore = remember { PersonalMemoryStore(prefs) }
@@ -230,6 +235,55 @@ private fun AssistantScreen() {
     }
 
     fun memoryContext(query: String): String = memoryStore.context(query)
+
+    fun generateImage() {
+        val prompt = draft.trim()
+        if (prompt.isBlank() || busy) return
+        if (attachment != null) { status = "ছবি তৈরির আগে সংযুক্ত ফাইল বাদ দিন।"; return }
+        if (!endpoint.startsWith("https://")) { status = "নিরাপদ HTTPS backend URL দিন।"; return }
+        val requestChatId = currentChatId
+        messages.add(ChatMessage(prompt, true))
+        conversationStore.addMessage(requestChatId, "user", "ছবি তৈরি: " + prompt)
+        sessions.clear(); sessions.addAll(conversationStore.sessions())
+        draft = ""
+        busy = true
+        status = "ছবি তৈরি হচ্ছে…"
+        scope.launch {
+            try {
+                val imageFileName = withContext(Dispatchers.IO) {
+                    val connection = (URL(endpoint.trimEnd('/') + "/image").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 10000; readTimeout = 65000; doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    try {
+                        val body = JSONObject().put("prompt", prompt).toString()
+                        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = connection.responseCode
+                        val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream).bufferedReader().use { it.readText() }
+                        val result = JSONObject(responseText)
+                        if (code !in 200..299) throw IllegalStateException(result.optString("error", "ছবি তৈরি করা যায়নি ($code)"))
+                        val encoded = result.optString("image")
+                        if (encoded.isBlank()) throw IllegalStateException("Image provider কোনো ছবি ফেরত দেয়নি।")
+                        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                        val name = "agent_image_" + System.currentTimeMillis() + ".png"
+                        context.openFileOutput(name, android.content.Context.MODE_PRIVATE).use { it.write(bytes) }
+                        name
+                    } finally { connection.disconnect() }
+                }
+                val imageMessage = ChatMessage("ছবি তৈরি সম্পন্ন হয়েছে।", false, imageFileName)
+                if (currentChatId == requestChatId) messages.add(imageMessage)
+                conversationStore.addMessage(requestChatId, "assistant", imageMessage.text, imageFileName)
+                sessions.clear(); sessions.addAll(conversationStore.sessions())
+                status = "ছবি তৈরি সম্পন্ন"
+            } catch (e: Exception) {
+                val error = "ছবি তৈরি হয়নি: ${e.message ?: "অজানা সমস্যা"}"
+                if (currentChatId == requestChatId) messages.add(ChatMessage(error, false))
+                conversationStore.addMessage(requestChatId, "assistant", error)
+                sessions.clear(); sessions.addAll(conversationStore.sessions())
+                status = "ছবি তৈরি ব্যর্থ"
+            } finally { busy = false }
+        }
+    }
 
     fun sendMessage() {
         val text = draft.trim()
@@ -459,6 +513,11 @@ private fun AssistantScreen() {
             }
             Text("নির্বাচিত Provider চালাতে Cloudflare Worker-এ সংশ্লিষ্ট API Key যোগ করতে হবে।", style = MaterialTheme.typography.labelSmall)
             Text(providerStatus, style = MaterialTheme.typography.labelSmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { imageMode = !imageMode; status = if (imageMode) "চ্যাট মোড" else "ছবি তৈরির মোড" }) {
+                    Text(if (imageMode) "চ্যাট মোডে ফিরুন" else "✦ ছবি তৈরি")
+                }
+            }
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(messages) { message ->
@@ -466,7 +525,19 @@ private fun AssistantScreen() {
                         Surface(
                             color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
                             shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 300.dp)
-                        ) { Text(message.text, Modifier.padding(12.dp)) }
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(message.text)
+                                val imageBitmap = remember(message.imageFileName) {
+                                    message.imageFileName?.let { name ->
+                                        runCatching { BitmapFactory.decodeFile(File(context.filesDir, name).absolutePath)?.asImageBitmap() }.getOrNull()
+                                    }
+                                }
+                                if (imageBitmap != null) {
+                                    Image(bitmap = imageBitmap, contentDescription = "তৈরি করা ছবি", modifier = Modifier.widthIn(max = 260.dp).heightIn(max = 320.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -483,7 +554,7 @@ private fun AssistantScreen() {
                 }
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                    placeholder = { Text("বাংলায় লিখুন…") }, maxLines = 4
+                    placeholder = { Text(if (imageMode) "কেমন ছবি তৈরি করব? বিস্তারিত লিখুন…" else "বাংলায় লিখুন…") }, maxLines = 4
                 )
                 IconButton(onClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -494,11 +565,11 @@ private fun AssistantScreen() {
                         runCatching { speechLauncher.launch(intent) }.onFailure { status = "Speech Recognition চালু করা যায়নি।" }
                     } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }) { Icon(Icons.Default.Mic, contentDescription = "ভয়েস ইনপুট") }
-                IconButton(onClick = { sendMessage() }, enabled = !busy && (draft.isNotBlank() || attachment != null)) {
+                IconButton(onClick = { if (imageMode) generateImage() else sendMessage() }, enabled = !busy && (draft.isNotBlank() || (!imageMode && attachment != null))) {
                     Icon(Icons.Default.Send, contentDescription = "পাঠান")
                 }
             }
-            Text("ফাইল: ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল (সর্বোচ্চ ৭ MB)।", style = MaterialTheme.typography.labelSmall)
+            Text(if (imageMode) "ছবি তৈরির জন্য Worker-এ OPENAI_API_KEY সেট থাকতে হবে।" else "ফাইল: ছবি, PDF, DOCX, XLSX, ZIP ও টেক্সট/কোড ফাইল (সর্বোচ্চ ৭ MB)।", style = MaterialTheme.typography.labelSmall)
             Text("ওয়েক-ওয়ার্ড চালু থাকলে স্থায়ী নোটিফিকেশন দেখা যাবে; বাংলা Speech Recognition প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
             Text("ফোনের অন্য অ্যাপ নিয়ন্ত্রণ এখনো যুক্ত হয়নি; Accessibility অনুমতি ও আলাদা নিরাপদ বাস্তবায়ন প্রয়োজন।", style = MaterialTheme.typography.labelSmall)
         }
