@@ -201,7 +201,7 @@ private fun AssistantScreen() {
         }
     }
 
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val brainExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->\n        if (uri != null) runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Personal Brain export ফাইলে সংরক্ষিত হয়েছে।" }.onFailure { status = "Brain export ব্যর্থ: ${it.message}" }\n    }\n    val brainImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->\n        if (uri != null) runCatching { val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; val count = hybridBrain.importJson(raw); status = "$countটি স্মৃতি লোকাল Brain-এ Import হয়েছে।" }.onFailure { status = "Brain import ব্যর্থ: ${it.message}" }\n    }\n\n    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) draft = VoiceCommandRouter.normalize(spoken)
     }
@@ -557,7 +557,7 @@ private fun AssistantScreen() {
                 }
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
-                OutlinedButton(onClick = { val filename = "my_ai_brain_export_${System.currentTimeMillis()}.json"; context.openFileOutput(filename, android.content.Context.MODE_PRIVATE).use { it.write(hybridBrain.exportJson().toByteArray(Charsets.UTF_8)) }; status = "Brain export তৈরি হয়েছে: $filename"; messages.add(ChatMessage("Personal Brain export app storage-এ তৈরি হয়েছে: $filename", false)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Export") }
+                OutlinedButton(onClick = { brainExportLauncher.launch("my_ai_brain_export.json") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Export") }\n                OutlinedButton(onClick = { brainImportLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text("Personal Brain Import") }
                 Text("এজেন্ট টুলস", modifier = Modifier.padding(18.dp), style = MaterialTheme.typography.titleSmall)
                 AgentCapabilityRegistry.all.forEach { capability ->
                     ListItem(headlineContent = { Text(capability.title) }, supportingContent = { Text(capability.note) }, leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) })
