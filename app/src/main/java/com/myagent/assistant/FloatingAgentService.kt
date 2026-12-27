@@ -334,4 +334,9 @@ class FloatingAgentService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_VOICE_RESULT = "com.myagent.assistant.FLOATING_VOICE_RESULT"
+        const val EXTRA_VOICE_TEXT = "recognized_text"
+    }
 }
