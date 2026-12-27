@@ -591,6 +591,32 @@ private fun AssistantScreen() {
         }
     }
 
+    fun processGmailDraftCommand(text: String): String? {
+        val prefix = "ইমেইল ড্রাফট:"
+        if (!text.trim().startsWith(prefix, ignoreCase = true)) return null
+        val fields = text.trim().substringAfter(':').split('|', limit = 3)
+        if (fields.size != 3) return "ফরম্যাট: ইমেইল ড্রাফট: recipient@example.com | বিষয় | বার্তার খসড়া"
+        val draft = GmailDraftValidator.validate(fields[0], fields[1], fields[2])
+            ?: return "ইমেইল ঠিকানা বা খসড়ার দৈর্ঘ্য সঠিক নয়।"
+        return try {
+            val mailto = Uri.parse("mailto:" + Uri.encode(draft.recipient))
+                .buildUpon()
+                .appendQueryParameter("subject", draft.subject)
+                .appendQueryParameter("body", draft.body)
+                .build()
+            val intent = Intent(Intent.ACTION_SENDTO, mailto)
+            val gmailIntent = Intent(intent).setPackage("com.google.android.gm")
+            if (context.packageManager.resolveActivity(gmailIntent, 0) != null) {
+                context.startActivity(gmailIntent)
+            } else {
+                context.startActivity(Intent.createChooser(intent, "ইমেইল খসড়া খুলুন"))
+            }
+            "ইমেইল খসড়া Gmail/মেইল অ্যাপে খোলা হয়েছে। পাঠানোর আগে নিজে যাচাই করে Send চাপুন; মুনতাসীর নিজে ইমেইল পাঠায়নি।"
+        } catch (error: Exception) {
+            "ইমেইল খসড়া খোলা যায়নি: ${error.message ?: "মেইল অ্যাপ পাওয়া যায়নি"}"
+        }
+    }
+
     fun processGameAnalysisCommand(text: String): String? {
         val clean = text.trim()
         val match = Regex("^(?:স্লট )?গেম বিশ্লেষণ\\s+RTP\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\\s+(?:বাজি|bet)\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\\s+(?:স্পিন|spins?)\\s*[:=]?\\s*(\\d+)$", RegexOption.IGNORE_CASE).matchEntire(clean)
@@ -736,7 +762,7 @@ private fun AssistantScreen() {
             if (searchIntent) { searchWeb(); return }
         }
         if (file == null) {
-            val specialReply = processAccessibilityCommand(text) ?: processBrowserCommand(text) ?: processGameAnalysisCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
+            val specialReply = processAccessibilityCommand(text) ?: processBrowserCommand(text) ?: processGmailDraftCommand(text) ?: processGameAnalysisCommand(text) ?: processWorkspaceCommand(text) ?: processReminderCommand(text)
             if (specialReply != null) { messages.add(ChatMessage(text, true)); messages.add(ChatMessage(muntasirGreeting(specialReply), false)); conversationStore.addMessage(currentChatId, "user", text); conversationStore.addMessage(currentChatId, "assistant", muntasirGreeting(specialReply)); sessions.clear(); sessions.addAll(conversationStore.sessions()); draft = ""; status = "লোকাল টুল কাজ সম্পন্ন"; return }
             val appReply = processAppLaunch(text)
             if (appReply != null) {
