@@ -56,6 +56,8 @@ class HybridBrainEngine(private val prefs: SharedPreferences) {
             Regex("(?:আমার লক্ষ্য|আমার প্রজেক্ট|my goal|my project is)\\s*[:：]?\\s*([^.!?।]{3,180})", RegexOption.IGNORE_CASE)
         )
         var saved = 0
+        val meaningful = listOf("প্রজেক্ট", "প্রকল্প", "পরিকল্পনা", "সিদ্ধান্ত", "সমস্যা", "লক্ষ্য", "i want", "my project", "my goal").any { clean.lowercase(Locale.ROOT).contains(it) }
+        if (meaningful && learn(clean, "episode", "conversation")) saved++
         patterns.forEach { pattern ->
             pattern.findAll(clean).forEach { match ->
                 val fact = match.value.trim()
