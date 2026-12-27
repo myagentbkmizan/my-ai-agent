@@ -102,7 +102,7 @@ private fun AssistantScreen() {
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("API-বিহীন Local Brain প্রস্তুত।") }
-    var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "local") ?: "local") }
+    var selectedProvider by remember { mutableStateOf("local") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var imageMode by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
@@ -133,7 +133,7 @@ private fun AssistantScreen() {
     var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
     var wakeEnabled by remember { mutableStateOf(prefs.getBoolean("wake_enabled", false)) }
 
-    LaunchedEffect(Unit) { providerStatus = "Local Mode সক্রিয় — কোনো AI Provider API Key প্রয়োজন নেই।" }
+    LaunchedEffect(Unit) { prefs.edit().putString("ai_provider", "local").apply(); providerStatus = "Local Mode সক্রিয় — কোনো AI Provider API Key প্রয়োজন নেই।" }
 
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { }
@@ -203,7 +203,7 @@ private fun AssistantScreen() {
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) draft = spoken
+        if (!spoken.isNullOrBlank()) draft = VoiceCommandRouter.normalize(spoken)
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -656,7 +656,7 @@ private fun AssistantScreen() {
                     }
                 }
             }
-            Text(if (selectedProvider == "local") "Local Mode-এ কোনো AI API বা Cloudflare backend কল হয় না।" else "নির্বাচিত AI Provider চালাতে API Key লাগবে।", style = MaterialTheme.typography.labelSmall)
+            Text("Local Mode-এ কোনো AI API বা Cloudflare backend কল হয় না।", style = MaterialTheme.typography.labelSmall)
             Text(providerStatus, style = MaterialTheme.typography.labelSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { val facts = hybridBrain.recall(draft, 8); status = if (facts.isEmpty()) "এই প্রশ্নের জন্য কোনো লোকাল স্মৃতি মেলেনি।" else "মেমোরিতে ${facts.size}টি প্রাসঙ্গিক তথ্য পাওয়া গেছে।"; messages.add(ChatMessage("Personal Brain\\n" + facts.joinToString("\\n") { "• $it" }.ifBlank { "কোনো মিল পাওয়া যায়নি।" }, false)) }) { Text("Brain") }
