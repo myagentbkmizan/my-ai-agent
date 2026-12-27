@@ -182,8 +182,56 @@ class FloatingAgentService : Service() {
         }
     }
 
+    /**
+     * Run explicit, bounded Android UI commands locally so the floating surface
+     * uses the same Accessibility bridge as the main assistant.
+     */
+    private val actionController = AutonomousAgentController()
+
+    private fun handleLocalCommand(command: String): String? {
+        val value = command.trim()
+        val normalized = value.lowercase(java.util.Locale.ROOT)
+        if (normalized in setOf("কাজ বন্ধ করো", "বন্ধ হও", "stop agent", "stop automation")) {
+            actionController.stop()
+            return "চলমান স্বয়ংক্রিয় অ্যাকশন বন্ধ করার নির্দেশ দেওয়া হয়েছে।"
+        }
+        if (normalized in setOf("স্ক্রিন বিশ্লেষণ করো", "বর্তমান স্ক্রিন বিশ্লেষণ করো", "দেখো এখন স্ক্রিনে কী আছে")) {
+            val observation = actionController.observe()
+            if (!observation.accessibilityEnabled) return "ফোনের Accessibility অনুমতি চালু নেই। Settings থেকে মুনতাসীর Accessibility চালু করুন।"
+            return "বর্তমান স্ক্রিনের পাঠযোগ্য লেখা:\\n" +
+                observation.screenText.ifBlank { "স্ক্রিনে পাঠযোগ্য লেখা পাওয়া যায়নি।" }.take(6000) +
+                "\\n\\nদৃশ্যমান কন্ট্রোল:\\n" +
+                observation.visibleControls.take(40).joinToString("\\n").ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }
+        }
+        val click = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(value)
+        if (click != null) {
+            actionController.beginTask()
+            val result = actionController.clickVisibleText(click.groupValues[1].trim())
+            return result.message
+        }
+        if (normalized in setOf("নিচে স্ক্রল করো", "স্ক্রল করো", "scroll down")) {
+            actionController.beginTask()
+            return actionController.scroll(true).message
+        }
+        if (normalized in setOf("উপরে স্ক্রল করো", "scroll up")) {
+            actionController.beginTask()
+            return actionController.scroll(false).message
+        }
+        if (normalized in setOf("পেছনে যাও", "ব্যাক করো", "go back")) {
+            actionController.beginTask()
+            return actionController.back().message
+        }
+        return null
+    }
+
     private fun sendCommand(command: String) {
-        statusView?.text = "নির্দেশ পাঠানো হচ্ছে…"
+        val localReply = handleLocalCommand(command)
+        if (localReply != null) {
+            statusView?.text = localReply
+            inputView?.setText("")
+            return
+        }
+        statusView?.text = "AI-তে নির্দেশ পাঠানো হচ্ছে…"
         inputView?.isEnabled = false
         thread(name = "MuntasirFloatingChat") {
             val result = runCatching {
