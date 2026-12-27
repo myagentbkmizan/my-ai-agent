@@ -69,4 +69,11 @@ class TaskActionBudgetTest {
     fun rejectsNonPositiveLimit() {
         TaskActionBudget(limit = 0)
     }
+
+    @Test
+    fun reportsFullBudgetBeforeAnyAction() {
+        val budget = TaskActionBudget(limit = 7)
+        assertEquals(7, budget.remaining())
+    }
+
 }
