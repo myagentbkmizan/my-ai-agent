@@ -1,11 +1,14 @@
 package com.myagent.assistant
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipInputStream
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 class ExcelFileEngineTest {
@@ -58,5 +61,24 @@ class ExcelFileEngineTest {
         assertThrows(IllegalArgumentException::class.java) {
             ExcelFileEngine.readWorkbook(bytes)
         }
+    }
+
+    @Test fun formulaLikeUserTextIsStoredAsLiteralText() {
+        val formulaLike = "=HYPERLINK(\"https://example.invalid\",\"click\")"
+        val bytes = ExcelFileEngine.createWorkbook(listOf(listOf(formulaLike)))
+        val worksheet = ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var entry = zip.nextEntry
+            var xml = ""
+            while (entry != null) {
+                if (entry.name == "xl/worksheets/sheet1.xml") {
+                    xml = zip.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+                entry = zip.nextEntry
+            }
+            xml
+        }
+        assertFalse(worksheet.contains("<f>"))
+        assertEquals(formulaLike, ExcelFileEngine.readWorkbook(bytes).sheets.single().second.single().single())
     }
 }
