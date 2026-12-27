@@ -94,7 +94,7 @@ class AgentAccessibilityService : AccessibilityService() {
             val service = active ?: return ""
             val root = service.rootInActiveWindow ?: return ""
             val output = StringBuilder()
-            fun visit(node: AccessibilityNodeInfo?, depth: Int) {
+            fun visit(node: AccessibilityNodeInfo?, depth: Int, path: String) {
                 if (node == null || depth > 12 || output.length >= maxChars) return
                 val label = when {
                     node.isPassword -> ""
@@ -137,9 +137,9 @@ class AgentAccessibilityService : AccessibilityService() {
                         )
                     }
                 }
-                for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1)
+                for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1, "$path.$i")
             }
-            visit(root, 0)
+            visit(root, 0, "0")
             return ScreenSnapshot(root.packageName?.toString().orEmpty(), elements, System.currentTimeMillis())
         }
 
