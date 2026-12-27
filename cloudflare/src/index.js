@@ -36,10 +36,10 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "hybrid", brain: "my-ai-hybrid-v1", languageModel: listProviders(env).some(provider => provider.configured) ? "provider-configured" : "local-only", model: MODEL, fallbackModel: FALLBACK_MODEL, aiConfigured: listProviders(env).some(provider => provider.configured), geminiConfigured: Boolean(env.GEMINI_API_KEY), imageConfigured: Boolean(env.OPENAI_API_KEY), searchConfigured: Boolean(env.BRAVE_SEARCH_API_KEY) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "hybrid", brain: "my-ai-hybrid-v1", languageModel: listProviders(env).some(provider => provider.configured) ? "provider-configured" : "local-only", model: MODEL, fallbackModel: FALLBACK_MODEL, aiConfigured: listProviders(env).some(provider => provider.configured), geminiConfigured: Boolean(env.GEMINI_API_KEY), imageConfigured: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY), searchConfigured: Boolean(env.BRAVE_SEARCH_API_KEY) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/agents") return json({ brain: "my-ai-hybrid-v1", agents: Object.keys(AGENTS) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/models") return json({ defaultProvider: "gemini", providers: listProviders(env) }, 200, origin);
-    if (request.method === "GET" && url.pathname === "/capabilities") return json({ agents: Object.keys(AGENTS), capabilities: { chat: true, multiProvider: true, codingAgent: true, fileTextAnalysis: true, imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY), imageGeneration: Boolean(env.OPENAI_API_KEY), webSearch: Boolean(env.BRAVE_SEARCH_API_KEY), androidAppLaunch: true, universalAndroidControl: false, scheduledAutomation: false, localPersonalMemory: true, explicitPreferenceCapture: true }, providers: listProviders(env) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/capabilities") return json({ agents: Object.keys(AGENTS), capabilities: { chat: true, multiProvider: true, codingAgent: true, fileTextAnalysis: true, imageAndPdfUnderstanding: Boolean(env.GEMINI_API_KEY), imageGeneration: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY), webSearch: Boolean(env.BRAVE_SEARCH_API_KEY), androidAppLaunch: true, universalAndroidControl: false, scheduledAutomation: false, localPersonalMemory: true, explicitPreferenceCapture: true }, providers: listProviders(env) }, 200, origin);
     if (request.method === "POST" && url.pathname === "/search") {
       if (!env.BRAVE_SEARCH_API_KEY) return json({ error: "Web search is not configured. Add BRAVE_SEARCH_API_KEY as a Cloudflare Worker secret." }, 503, origin);
       let searchBody;
@@ -76,13 +76,37 @@ export default {
       } catch (error) { return json({ error: String(error.message || "Web search failed").slice(0, 300) }, 504, origin); }
     }
     if (request.method === "POST" && url.pathname === "/image") {
-      if (!env.OPENAI_API_KEY) return json({ error: "Image generation is not configured. Add OPENAI_API_KEY as a Cloudflare Worker secret." }, 503, origin);
+      if (!env.GEMINI_API_KEY && !env.OPENAI_API_KEY) return json({ error: "Image generation is not configured. Configure GEMINI_API_KEY (recommended) or OPENAI_API_KEY as a Cloudflare Worker secret." }, 503, origin);
       let imageBody;
       try { imageBody = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
       const prompt = String(imageBody?.prompt || "").trim();
       if (!prompt) return json({ error: "ছবি তৈরির বর্ণনা লিখুন।" }, 400, origin);
       if (prompt.length > 4000) return json({ error: "ছবির বর্ণনা ৪০০০ অক্ষরের মধ্যে রাখুন।" }, 413, origin);
+      const aspectRatio = ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16"].includes(imageBody?.aspectRatio) ? imageBody.aspectRatio : "1:1";
       try {
+        if (env.GEMINI_API_KEY) {
+          const model = env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
+          const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio } }
+            }),
+            signal: AbortSignal.timeout(55000)
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            const message = String(result?.error?.message || "Gemini image request failed").slice(0, 400);
+            return json({ error: "Gemini Image API error (" + response.status + "): " + message, provider: "gemini", model }, 502, origin);
+          }
+          const parts = result?.candidates?.[0]?.content?.parts || [];
+          const imagePart = parts.find(part => part?.inlineData?.data || part?.inline_data?.data);
+          const image = imagePart?.inlineData?.data || imagePart?.inline_data?.data;
+          const mimeType = imagePart?.inlineData?.mimeType || imagePart?.inline_data?.mime_type || "image/png";
+          if (!image || !mimeType.startsWith("image/")) return json({ error: "Gemini returned no image data. Try a different prompt or model.", provider: "gemini", model }, 502, origin);
+          return json({ image, mimeType, provider: "gemini", model }, 200, origin);
+        }
         const response = await fetch("https://api.openai.com/v1/images/generations", {
           method: "POST", headers: { "Authorization": "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
           body: JSON.stringify({ model: env.OPENAI_IMAGE_MODEL || "gpt-image-1", prompt, size: "1024x1024", quality: "medium", output_format: "png" }),
