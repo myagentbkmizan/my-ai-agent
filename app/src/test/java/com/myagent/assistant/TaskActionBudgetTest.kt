@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class TaskActionBudgetTest {
@@ -50,10 +51,12 @@ class TaskActionBudgetTest {
             }
         }
 
-        ready.await()
+        assertTrue("Worker threads did not become ready in time", ready.await(5, TimeUnit.SECONDS))
         start.countDown()
         pool.shutdown()
-        while (!pool.isTerminated) Thread.yield()
+        val terminated = pool.awaitTermination(10, TimeUnit.SECONDS)
+        if (!terminated) pool.shutdownNow()
+        assertTrue("Worker threads did not finish in time", terminated)
 
         assertEquals(limit, accepted.get())
         assertEquals(0, budget.remaining())
