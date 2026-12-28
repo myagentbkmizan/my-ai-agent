@@ -444,6 +444,17 @@ class FloatingAgentService : Service() {
                     ?: return "যাচাই করার মতো কোনো চলমান ধাপ নেই।"
                 val result = actionController.verifyExpectedText(command.expectedText)
                 if (result.success && state.markVerified(running.index, result.message)) {
+                    // The explicit screen check verifies the action and satisfies the plan's final VERIFY step.
+                    val finalVerification = state.snapshot().firstOrNull {
+                        it.status == TaskExecutionState.Status.PENDING &&
+                            it.step.kind == AutonomousTaskPlanner.StepKind.VERIFY
+                    }
+                    if (finalVerification != null) {
+                        val verificationStep = state.startNext()
+                        if (verificationStep != null) {
+                            state.markVerified(verificationStep.index, result.message)
+                        }
+                    }
                     if (state.isComplete()) "কাজ সম্পন্ন: সব ধাপের ফলাফল স্ক্রিনে যাচাই হয়েছে।"
                     else "ধাপ ${running.index + 1} যাচাই সফল। পরের ধাপের জন্য বলুন: পরের ধাপ"
                 } else {
