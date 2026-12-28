@@ -222,6 +222,13 @@ class FloatingAgentService : Service() {
     private fun handleLocalCommand(command: String): String? {
         val value = command.trim()
         val normalized = value.lowercase(java.util.Locale.ROOT)
+        if (normalized in setOf("প্রস্তাবিত অ্যাকশন অনুমোদন করো", "অনুমোদন করো", "approve suggested action")) {
+            return executePendingScreenDecision()
+        }
+        if (normalized in setOf("প্রস্তাবিত অ্যাকশন বাতিল করো", "সাজেশন বাতিল করো", "reject suggested action")) {
+            pendingScreenDecision = null
+            return "AI-এর প্রস্তাবিত অ্যাকশন বাতিল করা হয়েছে; কোনো অ্যাকশন করা হয়নি।"
+        }
         val taskCommand = MultiStepTaskCommandParser.parse(value)
         if (taskCommand != null) return handleMultiStepTaskCommand(taskCommand)
         val visionRequest = ScreenVisionCommandParser.parse(value)
@@ -382,6 +389,7 @@ class FloatingAgentService : Service() {
 
     private var activeTaskGoal: String = ""
     private var activeTaskState: TaskExecutionState? = null
+    private var pendingScreenDecision: ScreenVisionDecisionParser.Decision? = null
 
     /** Advances one reviewable step at a time; navigation actions remain user-directed. */
     private fun handleMultiStepTaskCommand(command: MultiStepTaskCommandParser.Command): String {
@@ -495,12 +503,49 @@ class FloatingAgentService : Service() {
         }
     }
 
+
+    /** Executes only a high-confidence allowlisted suggestion after explicit user approval. */
+    private fun executePendingScreenDecision(): String {
+        val decision = pendingScreenDecision
+            ?: return "অনুমোদনের জন্য কোনো বর্তমান AI প্রস্তাব নেই। আগে স্ক্রিন বুঝে বলুন।"
+        pendingScreenDecision = null
+        if (!AgentAccessibilityService.isEnabled()) {
+            return "Accessibility বন্ধ; প্রস্তাবিত অ্যাকশন চালানো হয়নি।"
+        }
+        val snapshot = AgentAccessibilityService.captureStructuredSnapshot()
+        return when (decision.action) {
+            ScreenVisionDecisionParser.Action.CLICK_TEXT -> {
+                val matches = snapshot.buttons.filter {
+                    it.enabled && it.label.equals(decision.target, ignoreCase = true)
+                }
+                if (matches.size != 1) {
+                    "প্রস্তাবিত বাটনটি এখন দৃশ্যমান বা অনন্য নয়; নিরাপত্তার জন্য চাপ দেওয়া হয়নি। নতুন করে স্ক্রিন বিশ্লেষণ করুন।"
+                } else {
+                    actionController.clickVisibleText(decision.target).message
+                }
+            }
+            ScreenVisionDecisionParser.Action.SCROLL_DOWN -> {
+                if (snapshot.elements.none { it.scrollable }) {
+                    "স্ক্রলযোগ্য উপাদান পাওয়া যায়নি; অ্যাকশন করা হয়নি।"
+                } else actionController.scroll(true).message
+            }
+            ScreenVisionDecisionParser.Action.SCROLL_UP -> {
+                if (snapshot.elements.none { it.scrollable }) {
+                    "স্ক্রলযোগ্য উপাদান পাওয়া যায়নি; অ্যাকশন করা হয়নি।"
+                } else actionController.scroll(false).message
+            }
+            ScreenVisionDecisionParser.Action.NONE ->
+                "AI কোনো অ্যাকশন প্রস্তাব করেনি; কিছু করা হয়নি।"
+        }
+    }
+
     /** Captures and sends a screenshot only after an explicit user vision command. */
     private fun startScreenVisionAnalysis(request: ScreenVisionCommandParser.Request) {
         if (!AgentAccessibilityService.isEnabled()) {
             statusView?.text = "স্ক্রিন বুঝতে আগে Android Accessibility চালু করুন।"
             return
         }
+        pendingScreenDecision = null
         statusView?.text = "স্ক্রিন ক্যাপচার হচ্ছে…"
         val started = AgentAccessibilityService.captureScreen { bitmap, error ->
             if (bitmap == null) {
@@ -562,11 +607,26 @@ class FloatingAgentService : Service() {
                             connection.disconnect()
                         }
                     }
+                    val reply = result.getOrNull()
+                    val decision = reply?.let { ScreenVisionDecisionParser.parse(it) }
                     val message = result.fold(
                         onSuccess = { "স্ক্রিন বিশ্লেষণ:\n$it" },
                         onFailure = { "স্ক্রিন বিশ্লেষণ করা যায়নি: ${it.message ?: "অজানা সমস্যা"}" }
                     )
-                    android.os.Handler(mainLooper).post { statusView?.text = message }
+                    val suggestion = decision?.takeIf { it.action != ScreenVisionDecisionParser.Action.NONE }?.let {
+                        val actionLabel = when (it.action) {
+                            ScreenVisionDecisionParser.Action.CLICK_TEXT -> "বাটন চাপা: ${it.target}"
+                            ScreenVisionDecisionParser.Action.SCROLL_DOWN -> "নিচে স্ক্রল"
+                            ScreenVisionDecisionParser.Action.SCROLL_UP -> "উপরে স্ক্রল"
+                            ScreenVisionDecisionParser.Action.NONE -> "কোনো অ্যাকশন নয়"
+                        }
+                        "\n\nAI-এর প্রস্তাব: $actionLabel (confidence ${it.confidence}). " +
+                            "${it.reason}\nঅনুমোদন করতে বলুন: প্রস্তাবিত অ্যাকশন অনুমোদন করো। বাতিল করতে বলুন: প্রস্তাবিত অ্যাকশন বাতিল করো।"
+                    }.orEmpty()
+                    android.os.Handler(mainLooper).post {
+                        pendingScreenDecision = decision?.takeIf { it.action != ScreenVisionDecisionParser.Action.NONE }
+                        statusView?.text = message + suggestion
+                    }
                 }
             } catch (failure: Exception) {
                 statusView?.text = "স্ক্রিন বিশ্লেষণ প্রস্তুত করা যায়নি: ${failure.message ?: "অজানা সমস্যা"}"
