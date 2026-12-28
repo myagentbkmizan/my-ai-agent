@@ -222,6 +222,8 @@ class FloatingAgentService : Service() {
     private fun handleLocalCommand(command: String): String? {
         val value = command.trim()
         val normalized = value.lowercase(java.util.Locale.ROOT)
+        val taskCommand = MultiStepTaskCommandParser.parse(value)
+        if (taskCommand != null) return handleMultiStepTaskCommand(taskCommand)
         val visionRequest = ScreenVisionCommandParser.parse(value)
         if (visionRequest != null) {
             startScreenVisionAnalysis(visionRequest)
@@ -376,6 +378,111 @@ class FloatingAgentService : Service() {
         }
     }
 
+
+
+    private var activeTaskGoal: String = ""
+    private var activeTaskState: TaskExecutionState? = null
+
+    /** Advances one reviewable step at a time; navigation actions remain user-directed. */
+    private fun handleMultiStepTaskCommand(command: MultiStepTaskCommandParser.Command): String {
+        return when (command) {
+            is MultiStepTaskCommandParser.Command.Start -> {
+                actionController.beginTask()
+                val plan = AutonomousTaskPlanner.create(command.goal)
+                activeTaskGoal = plan.goal
+                activeTaskState = TaskExecutionState(plan)
+                if (plan.needsClarification) {
+                    "কাজের বিস্তারিত প্রয়োজন। ${plan.steps.first().instruction}"
+                } else {
+                    "কাজের পরিকল্পনা তৈরি হয়েছে; এখনো কোনো অ্যাকশন করা হয়নি।\n" +
+                        plan.steps.mapIndexed { index, step -> "${index + 1}. ${step.instruction}" }.joinToString("\n") +
+                        "\nপর্যবেক্ষণ শুরু করতে বলুন: পরের ধাপ"
+                }
+            }
+            is MultiStepTaskCommandParser.Command.Next -> {
+                val state = activeTaskState ?: return "আগে কাজ শুরু করুন: কাজ শুরু করো: কাজের বিবরণ"
+                val step = state.startNext(userConfirmed = command.userConfirmed)
+                    ?: return if (state.snapshot().any { it.status == TaskExecutionState.Status.RUNNING }) {
+                        "বর্তমান ধাপ এখনো যাচাই হয়নি। এগোনোর আগে ধাপ যাচাই: প্রত্যাশিত লেখা দিন।"
+                    } else if (state.snapshot().any { it.status == TaskExecutionState.Status.PENDING && it.step.requiresConfirmation }) {
+                        "এই ধাপ সংবেদনশীল। স্পষ্ট অনুমোদন দিতে বলুন: পরের ধাপ: নিশ্চিত করছি"
+                    } else if (state.isComplete()) {
+                        "কাজের সব ধাপ প্রমাণসহ যাচাই হয়েছে।"
+                    } else {
+                        "পরের ধাপ শুরু করা যাচ্ছে না। কাজের অবস্থা দেখুন বা নতুন কাজ শুরু করুন।"
+                    }
+                when (step.step.kind) {
+                    AutonomousTaskPlanner.StepKind.OBSERVE -> {
+                        val observation = actionController.observe()
+                        if (!observation.accessibilityEnabled) {
+                            state.markFailed(step.index, "Accessibility বন্ধ")
+                            actionController.recoverSafely("Accessibility চালু নেই।")
+                            "স্ক্রিন পর্যবেক্ষণ করা যায়নি; কাজ নিরাপদে থামানো হয়েছে।"
+                        } else {
+                            val evidence = "অ্যাপ: ${observation.snapshot?.packageName.orEmpty()}, UI: ${observation.snapshot?.elements?.size ?: 0}টি"
+                            state.markVerified(step.index, evidence)
+                            "ধাপ ${step.index + 1} যাচাইসহ সম্পন্ন: $evidence। পরের ধাপের জন্য বলুন: পরের ধাপ"
+                        }
+                    }
+                    AutonomousTaskPlanner.StepKind.NAVIGATE ->
+                        "ধাপ ${step.index + 1} শুরু হয়েছে। স্ক্রিন বুঝতে স্ক্রিন বুঝে বলো বলুন; এরপর লক্ষ্য বাটন নির্দেশ দিন, যেমন বাটন চাপো: Settings। ফল যাচাই করতে ধাপ যাচাই: প্রত্যাশিত লেখা দিন।"
+                    AutonomousTaskPlanner.StepKind.ENTER_TEXT ->
+                        "ধাপ ${step.index + 1} শুরু হয়েছে। সঠিক লেখাটি নির্ধারণ করে টাইপ করো: লেখাটি দিন; তারপর স্ক্রিনের ফল যাচাই করুন।"
+                    AutonomousTaskPlanner.StepKind.VERIFY ->
+                        "ধাপ ${step.index + 1} শুরু হয়েছে। স্ক্রিনে প্রত্যাশিত লেখা দিয়ে ধাপ যাচাই: প্রত্যাশিত লেখা বলুন।"
+                    AutonomousTaskPlanner.StepKind.ASK_USER -> {
+                        state.markVerified(step.index, "ব্যবহারকারী স্পষ্ট অনুমোদন দিয়েছেন")
+                        "ব্যবহারকারীর অনুমোদন নথিভুক্ত হয়েছে। পরের ধাপের জন্য বলুন: পরের ধাপ"
+                    }
+                    AutonomousTaskPlanner.StepKind.BLOCKED ->
+                        "নিরাপত্তা নীতির কারণে এই কাজের কোনো ধাপ চালানো যাবে না।"
+                }
+            }
+            is MultiStepTaskCommandParser.Command.Verify -> {
+                val state = activeTaskState ?: return "চলমান কোনো বহু-ধাপের কাজ নেই।"
+                val running = state.snapshot().firstOrNull { it.status == TaskExecutionState.Status.RUNNING }
+                    ?: return "যাচাই করার মতো কোনো চলমান ধাপ নেই।"
+                val result = actionController.verifyExpectedText(command.expectedText)
+                if (result.success && state.markVerified(running.index, result.message)) {
+                    if (state.isComplete()) "কাজ সম্পন্ন: সব ধাপের ফলাফল স্ক্রিনে যাচাই হয়েছে।"
+                    else "ধাপ ${running.index + 1} যাচাই সফল। পরের ধাপের জন্য বলুন: পরের ধাপ"
+                } else {
+                    state.markFailed(running.index, result.message)
+                    actionController.recoverSafely(result.message)
+                    "যাচাই ব্যর্থ; কাজ নিরাপদে থামানো হয়েছে। ${result.message}"
+                }
+            }
+            is MultiStepTaskCommandParser.Command.Fail -> {
+                val state = activeTaskState ?: return "চলমান কোনো বহু-ধাপের কাজ নেই।"
+                val running = state.snapshot().firstOrNull { it.status == TaskExecutionState.Status.RUNNING }
+                    ?: return "ব্যর্থ হিসেবে চিহ্নিত করার মতো কোনো চলমান ধাপ নেই।"
+                state.markFailed(running.index, command.reason.ifBlank { "ব্যবহারকারী ধাপটি ব্যর্থ জানিয়েছেন।" })
+                actionController.recoverSafely(command.reason)
+                "ধাপ ব্যর্থ হিসেবে নথিভুক্ত; বাকি ধাপ বাতিল এবং কাজ নিরাপদে থামানো হয়েছে।"
+            }
+            MultiStepTaskCommandParser.Command.Status -> {
+                val state = activeTaskState ?: return "চলমান কোনো বহু-ধাপের কাজ নেই।"
+                val rows = state.snapshot().joinToString("\n") { item ->
+                    val status = when (item.status) {
+                        TaskExecutionState.Status.PENDING -> "অপেক্ষমাণ"
+                        TaskExecutionState.Status.RUNNING -> "চলছে"
+                        TaskExecutionState.Status.VERIFIED -> "যাচাই হয়েছে"
+                        TaskExecutionState.Status.FAILED -> "ব্যর্থ"
+                        TaskExecutionState.Status.BLOCKED -> "ব্লক"
+                        TaskExecutionState.Status.CANCELLED -> "বাতিল"
+                    }
+                    "${item.index + 1}. [$status] ${item.step.instruction}"
+                }
+                "কাজ: ${activeTaskGoal}\n$rows"
+            }
+            MultiStepTaskCommandParser.Command.Cancel -> {
+                actionController.stop()
+                activeTaskState = null
+                activeTaskGoal = ""
+                "বহু-ধাপের কাজ বাতিল হয়েছে।"
+            }
+        }
+    }
 
     /** Captures and sends a screenshot only after an explicit user vision command. */
     private fun startScreenVisionAnalysis(request: ScreenVisionCommandParser.Request) {
