@@ -117,6 +117,7 @@ class AgentAccessibilityService : AccessibilityService() {
             val root = service.rootInActiveWindow ?: return ScreenSnapshot("", emptyList(), System.currentTimeMillis())
             if (limit == 0) return ScreenSnapshot(root.packageName?.toString().orEmpty(), emptyList(), System.currentTimeMillis())
             val elements = mutableListOf<ScreenElement>()
+            val buttonCandidates = mutableListOf<VisibleButtonDetector.Candidate>()
             fun visit(node: AccessibilityNodeInfo?, depth: Int, path: String) {
                 if (node == null || depth > 16 || elements.size >= limit) return
                 if (node.isVisibleToUser) {
@@ -127,6 +128,19 @@ class AgentAccessibilityService : AccessibilityService() {
                     }
                     val bounds = android.graphics.Rect()
                     node.getBoundsInScreen(bounds)
+                    buttonCandidates += VisibleButtonDetector.Candidate(
+                        id = "${node.viewIdResourceName.orEmpty()}|${node.className}|$path",
+                        label = label.take(240),
+                        role = node.className?.toString().orEmpty().substringAfterLast('.'),
+                        resourceId = node.viewIdResourceName.orEmpty(),
+                        bounds = bounds.flattenToString(),
+                        top = bounds.top,
+                        left = bounds.left,
+                        visible = node.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0,
+                        enabled = node.isEnabled,
+                        clickable = node.isClickable,
+                        password = node.isPassword
+                    )
                     if (label.isNotBlank() || node.isClickable || node.isEditable || node.isScrollable) {
                         val identity = "${node.viewIdResourceName.orEmpty()}|${node.className}|$path"
                         elements += ScreenElement(
@@ -144,7 +158,8 @@ class AgentAccessibilityService : AccessibilityService() {
                 for (i in 0 until node.childCount) visit(node.getChild(i), depth + 1, "$path.$i")
             }
             visit(root, 0, "0")
-            return ScreenSnapshot(root.packageName?.toString().orEmpty(), elements, System.currentTimeMillis())
+            val buttons = VisibleButtonDetector.detect(buttonCandidates, 80)
+            return ScreenSnapshot(root.packageName?.toString().orEmpty(), elements, System.currentTimeMillis(), buttons)
         }
 
         fun clickVisibleText(target: String): ClickResult {
