@@ -224,6 +224,8 @@ class FloatingAgentService : Service() {
         val normalized = value.lowercase(java.util.Locale.ROOT)
         val appRequest = AppLaunchCommandParser.parse(value)
         if (appRequest != null) return launchRequestedApp(appRequest)
+        val uiCommand = FloatingUiCommandParser.parse(value)
+        if (uiCommand != null) return executeUiCommand(uiCommand)
         if (normalized in setOf("নতুন কাজ শুরু করো", "নতুন টাস্ক শুরু করো", "begin task", "start new task")) {
             actionController.beginTask()
             return "নতুন কাজ শুরু হয়েছে। সর্বোচ্চ ২০টি অ্যাকশন করা যাবে; প্রতিটি ফলাফল আলাদাভাবে যাচাই করুন।"
@@ -312,6 +314,53 @@ class FloatingAgentService : Service() {
             return result.message
         }
         return null
+    }
+
+
+    private fun executeUiCommand(command: FloatingUiCommandParser.Command): String {
+        return when (command.kind) {
+            FloatingUiCommandParser.Kind.BEGIN_TASK -> {
+                actionController.beginTask()
+                "নতুন কাজ শুরু হয়েছে। সর্বোচ্চ ২০টি অ্যাকশন করা যাবে; প্রতিটি ফলাফল আলাদাভাবে যাচাই করুন।"
+            }
+            FloatingUiCommandParser.Kind.STOP -> {
+                actionController.stop()
+                "চলমান স্বয়ংক্রিয় অ্যাকশন বন্ধ করার নির্দেশ দেওয়া হয়েছে।"
+            }
+            FloatingUiCommandParser.Kind.OBSERVE -> {
+                val observation = actionController.observe()
+                if (!observation.accessibilityEnabled) {
+                    return "ফোনের Accessibility অনুমতি চালু নেই। Settings থেকে মুনতাসীর Accessibility চালু করুন।"
+                }
+                val changes = observation.changes?.let { diff ->
+                    buildString {
+                        append("\\n\\nস্ক্রিনে পরিবর্তন: ")
+                        if (!diff.hasChanged) append("আগের পর্যবেক্ষণের তুলনায় দৃশ্যমান পরিবর্তন নেই।")
+                        else {
+                            append("নতুন ${diff.added.size}, সরানো ${diff.removed.size}, পরিবর্তিত ${diff.changed.size}টি উপাদান।")
+                            if (diff.packageChanged) append(" অ্যাপ/প্যাকেজ পরিবর্তিত হয়েছে।")
+                        }
+                        if (diff.errorMessages.isNotEmpty()) append("\\nসম্ভাব্য ত্রুটি: ${diff.errorMessages.joinToString(" | ")}")
+                    }
+                }.orEmpty()
+                "বর্তমান স্ক্রিনের পাঠযোগ্য লেখা:\\n" +
+                    observation.screenText.ifBlank { "স্ক্রিনে পাঠযোগ্য লেখা পাওয়া যায়নি।" }.take(6000) +
+                    "\\n\\nদৃশ্যমান কন্ট্রোল:\\n" +
+                    observation.visibleControls.take(40).joinToString("\\n").ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" } +
+                    changes
+            }
+            FloatingUiCommandParser.Kind.CLICK_TEXT ->
+                actionController.clickVisibleText(command.argument).message
+            FloatingUiCommandParser.Kind.TYPE_TEXT ->
+                actionController.typeText(command.argument).message
+            FloatingUiCommandParser.Kind.SCROLL_DOWN -> actionController.scroll(true).message
+            FloatingUiCommandParser.Kind.SCROLL_UP -> actionController.scroll(false).message
+            FloatingUiCommandParser.Kind.BACK -> actionController.back().message
+            FloatingUiCommandParser.Kind.HOME -> actionController.goHome().message
+            FloatingUiCommandParser.Kind.RECENTS -> actionController.openRecents().message
+            FloatingUiCommandParser.Kind.VERIFY ->
+                actionController.verifyExpectedText(command.argument).message
+        }
     }
 
     private fun launchRequestedApp(request: AppLaunchCommandParser.Request): String {
