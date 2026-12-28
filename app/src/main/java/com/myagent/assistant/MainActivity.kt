@@ -658,11 +658,33 @@ private fun AssistantScreen() {
             autonomousController.stop()
             return "চলমান স্বয়ংক্রিয় অ্যাকশন বন্ধ করা হয়েছে।"
         }
-        if (value in setOf("স্ক্রিন বিশ্লেষণ করো", "বর্তমান স্ক্রিন বিশ্লেষণ করো", "দেখো এখন স্ক্রিনে কী আছে")) {
+        if (value in setOf("স্ক্রিন বিশ্লেষণ করো", "বর্তমান স্ক্রিন বিশ্লেষণ করো", "দেখো এখন স্ক্রিনে কী আছে", "স্ক্রিন পড়ো", "স্ক্রিনের লেখা পড়ো")) {
             val observation = autonomousController.observe()
-            val content = observation.screenText.ifBlank { "স্ক্রিনের পাঠযোগ্য লেখা পাওয়া যায়নি।" }
+            if (!observation.accessibilityEnabled) {
+                return "Accessibility বন্ধ আছে। Android Settings থেকে মুনতাসীরের Accessibility Service চালু করে আবার বলুন: স্ক্রিন বিশ্লেষণ করো।"
+            }
+            val snapshot = observation.snapshot
+            val packageName = snapshot?.packageName?.ifBlank { "অজানা অ্যাপ" } ?: "অ্যাপের তথ্য পাওয়া যায়নি"
+            val content = observation.screenText.ifBlank { snapshot?.readableText.orEmpty() }
+                .ifBlank { "স্ক্রিনের পাঠযোগ্য লেখা পাওয়া যায়নি। অ্যাপটি custom/secure UI ব্যবহার করতে পারে।" }
+            val elements = snapshot?.elements.orEmpty()
+                .filter { it.label.isNotBlank() || it.clickable || it.editable || it.scrollable }
+                .take(80)
+                .joinToString("\n") { element ->
+                    val flags = listOfNotNull(
+                        if (element.clickable) "ক্লিকযোগ্য" else null,
+                        if (element.editable) "ইনপুট" else null,
+                        if (element.scrollable) "স্ক্রলযোগ্য" else null
+                    ).joinToString(", ")
+                    "${element.role.ifBlank { "UI" }}: ${element.label.ifBlank { "(লেবেল নেই)" }}${if (flags.isBlank()) "" else " [$flags]"}"
+                }
             val controls = observation.visibleControls.take(50).joinToString("\n")
-            return "Accessibility: ${if (observation.accessibilityEnabled) "চালু" else "বন্ধ"}\nস্ক্রিনের লেখা:\n$content\n\nদৃশ্যমান কন্ট্রোল:\n${controls.ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }}"
+            val changes = observation.changes?.let { diff ->
+                if (!diff.hasChanged) "আগের পর্যবেক্ষণের তুলনায় দৃশ্যমান পরিবর্তন ধরা পড়েনি।"
+                else "যোগ হয়েছে: ${diff.added.size}, সরেছে: ${diff.removed.size}, বদলেছে: ${diff.changed.size}, অ্যাপ বদলেছে: ${if (diff.packageChanged) "হ্যাঁ" else "না"}" +
+                    (if (diff.errorMessages.isEmpty()) "" else "\nসম্ভাব্য ত্রুটি বার্তা: ${diff.errorMessages.joinToString(" | ")}")
+            } ?: "এটি এই কাজের প্রথম স্ক্রিন পর্যবেক্ষণ।"
+            return "Accessibility: চালু\nসক্রিয় অ্যাপ: $packageName\n\nস্ক্রিনের লেখা:\n${content.take(8000)}\n\nUI উপাদান:\n${elements.ifBlank { "কোনো UI উপাদান শনাক্ত হয়নি।" }}\n\nদৃশ্যমান কন্ট্রোল:\n${controls.ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }}\n\nস্ক্রিন পরিবর্তন:\n$changes"
         }
         val clickLabel = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
         if (clickLabel != null) {
