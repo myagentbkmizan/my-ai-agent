@@ -212,7 +212,7 @@ export default {
         const attempts = candidateModel === model ? 2 : 1;
         for (let attempt = 0; attempt < attempts; attempt++) {
           try {
-            response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+            response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + candidateModel + ":generateContent", {
               method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
               body: payload, signal: AbortSignal.timeout(25000)
             });
