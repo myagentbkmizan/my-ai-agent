@@ -255,6 +255,10 @@ class FloatingAgentService : Service() {
                 observation.screenText.ifBlank { "স্ক্রিনে পাঠযোগ্য লেখা পাওয়া যায়নি।" }.take(6000) +
                 "\n\nদৃশ্যমান কন্ট্রোল:\n" +
                 observation.visibleControls.take(40).joinToString("\n").ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" } +
+                "\n\nশনাক্ত বাটন:\n" +
+                observation.snapshot?.buttons.orEmpty().take(40).joinToString("\n") { button ->
+                    "${button.label} [${button.role}${if (button.enabled) "" else ", নিষ্ক্রিয়"}] @ ${button.bounds}"
+                }.ifBlank { "কোনো দৃশ্যমান বাটন শনাক্ত হয়নি।" } +
                 screenChanges
         }
         val click = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(value)
