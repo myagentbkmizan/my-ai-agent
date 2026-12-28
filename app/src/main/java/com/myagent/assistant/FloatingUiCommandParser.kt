@@ -39,7 +39,7 @@ internal object FloatingUiCommandParser {
         }
 
         val clickPrefix = Regex(
-            "^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$",
+            "^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)(?:\\s*[:：]\\s*|\\s+)(\\S[\\s\\S]*)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(value)
         if (clickPrefix != null) return commandWithText(Kind.CLICK_TEXT, clickPrefix.groupValues[1])
@@ -51,7 +51,7 @@ internal object FloatingUiCommandParser {
         if (naturalClick != null) return commandWithText(Kind.CLICK_TEXT, naturalClick.groupValues[1])
 
         val typePrefix = Regex(
-            "^(?:লিখো|টাইপ করো|ফিল্ডে লেখো|type)\\s*[:：]?\\s*(.+)$",
+            "^(?:লিখো|টাইপ করো|ফিল্ডে লেখো|type)(?:\\s*[:：]\\s*|\\s+)(\\S[\\s\\S]*)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(value)
         if (typePrefix != null) return commandWithText(Kind.TYPE_TEXT, typePrefix.groupValues[1])
@@ -63,7 +63,7 @@ internal object FloatingUiCommandParser {
         if (naturalType != null) return commandWithText(Kind.TYPE_TEXT, naturalType.groupValues[1])
 
         val verify = Regex(
-            "^(?:যাচাই করো|লেখা যাচাই করো|verify)\\s*[:：]?\\s*(.+)$",
+            "^(?:যাচাই করো|লেখা যাচাই করো|verify)(?:\\s*[:：]\\s*|\\s+)(\\S[\\s\\S]*)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(value)
         if (verify != null) return commandWithText(Kind.VERIFY, verify.groupValues[1])
