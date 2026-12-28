@@ -527,6 +527,7 @@ class FloatingAgentService : Service() {
             ScreenVisionDecisionParser.Action.SCROLL_UP -> actionController.scroll(false).message
             ScreenVisionDecisionParser.Action.NONE ->
                 "AI কোনো অ্যাকশন প্রস্তাব করেনি; কিছু করা হয়নি।"
+        }
     }
 
     /** Captures and sends a screenshot only after an explicit user vision command. */
