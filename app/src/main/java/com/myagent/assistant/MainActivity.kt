@@ -679,12 +679,15 @@ private fun AssistantScreen() {
                     "${element.role.ifBlank { "UI" }}: ${element.label.ifBlank { "(লেবেল নেই)" }}${if (flags.isBlank()) "" else " [$flags]"}"
                 }
             val controls = observation.visibleControls.take(50).joinToString("\n")
+            val buttons = snapshot?.buttons.orEmpty().take(50).joinToString("\n") { button ->
+                "${button.label} [${button.role}${if (button.enabled) "" else ", নিষ্ক্রিয়"}] @ ${button.bounds}"
+            }
             val changes = observation.changes?.let { diff ->
                 if (!diff.hasChanged) "আগের পর্যবেক্ষণের তুলনায় দৃশ্যমান পরিবর্তন ধরা পড়েনি।"
                 else "যোগ হয়েছে: ${diff.added.size}, সরেছে: ${diff.removed.size}, বদলেছে: ${diff.changed.size}, অ্যাপ বদলেছে: ${if (diff.packageChanged) "হ্যাঁ" else "না"}" +
                     (if (diff.errorMessages.isEmpty()) "" else "\nসম্ভাব্য ত্রুটি বার্তা: ${diff.errorMessages.joinToString(" | ")}")
             } ?: "এটি এই কাজের প্রথম স্ক্রিন পর্যবেক্ষণ।"
-            return "Accessibility: চালু\nসক্রিয় অ্যাপ: $packageName\n\nস্ক্রিনের লেখা:\n${content.take(8000)}\n\nUI উপাদান:\n${elements.ifBlank { "কোনো UI উপাদান শনাক্ত হয়নি।" }}\n\nদৃশ্যমান কন্ট্রোল:\n${controls.ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }}\n\nস্ক্রিন পরিবর্তন:\n$changes"
+            return "Accessibility: চালু\nসক্রিয় অ্যাপ: $packageName\n\nস্ক্রিনের লেখা:\n${content.take(8000)}\n\nUI উপাদান:\n${elements.ifBlank { "কোনো UI উপাদান শনাক্ত হয়নি।" }}\n\nদৃশ্যমান কন্ট্রোল:\n${controls.ifBlank { "কোনো কন্ট্রোল শনাক্ত হয়নি।" }}\n\nশনাক্ত বাটন:\n${buttons.ifBlank { "কোনো দৃশ্যমান বাটন শনাক্ত হয়নি।" }}\n\nস্ক্রিন পরিবর্তন:\n$changes"
         }
         val clickLabel = Regex("^(?:বাটন চাপো|লেখায় চাপো|ক্লিক করো|click text)\\s*[:：]?\\s*(.+)$", RegexOption.IGNORE_CASE).matchEntire(text.trim())
         if (clickLabel != null) {
