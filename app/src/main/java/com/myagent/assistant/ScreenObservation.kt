@@ -15,7 +15,8 @@ data class ScreenElement(
 data class ScreenSnapshot(
     val packageName: String,
     val elements: List<ScreenElement>,
-    val capturedAtMillis: Long
+    val capturedAtMillis: Long,
+    val buttons: List<VisibleButton> = emptyList()
 ) {
     val readableText: String
         get() = elements.asSequence()
