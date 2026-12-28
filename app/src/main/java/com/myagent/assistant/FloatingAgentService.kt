@@ -222,6 +222,8 @@ class FloatingAgentService : Service() {
     private fun handleLocalCommand(command: String): String? {
         val value = command.trim()
         val normalized = value.lowercase(java.util.Locale.ROOT)
+        val appRequest = AppLaunchCommandParser.parse(value)
+        if (appRequest != null) return launchRequestedApp(appRequest)
         if (normalized in setOf("নতুন কাজ শুরু করো", "নতুন টাস্ক শুরু করো", "begin task", "start new task")) {
             actionController.beginTask()
             return "নতুন কাজ শুরু হয়েছে। সর্বোচ্চ ২০টি অ্যাকশন করা যাবে; প্রতিটি ফলাফল আলাদাভাবে যাচাই করুন।"
@@ -310,6 +312,42 @@ class FloatingAgentService : Service() {
             return result.message
         }
         return null
+    }
+
+    private fun launchRequestedApp(request: AppLaunchCommandParser.Request): String {
+        return try {
+            if (request.packageName == "android.settings") {
+                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "ফোনের Settings খোলার নির্দেশ পাঠানো হয়েছে।"
+            }
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val matches = if (request.packageName != null) {
+                listOf(request.packageName)
+            } else {
+                packageManager.queryIntentActivities(launcherIntent, 0)
+                    .mapNotNull { it.activityInfo?.packageName?.let { pkg ->
+                        val label = packageManager.getApplicationLabel(it.activityInfo.applicationInfo).toString()
+                        if (label.contains(request.appName, ignoreCase = true) ||
+                            request.appName.contains(label, ignoreCase = true)) pkg to label else null
+                    } }
+                    .distinctBy { it.first }
+                    .map { it.first }
+            }
+            if (matches.isEmpty()) return "“${request.appName}” নামে কোনো ইনস্টল করা অ্যাপ পাওয়া যায়নি।"
+            if (matches.size > 1) {
+                val labels = matches.take(6).mapNotNull { pkg ->
+                    runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+                }
+                return "একাধিক অ্যাপ মিলে গেছে: ${labels.joinToString("、")}। কোনটি খুলব বলুন।"
+            }
+            val launchIntent = packageManager.getLaunchIntentForPackage(matches.single())
+                ?: return "অ্যাপটি খোলার Launch Activity পাওয়া যায়নি।"
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launchIntent)
+            "ঠিক আছে, ${request.appName} অ্যাপ খোলার নির্দেশ পাঠানো হয়েছে।"
+        } catch (error: Exception) {
+            "অ্যাপ খোলা যায়নি: ${error.message ?: "ফোনের অনুমতি বা অ্যাপ সমস্যা"}"
+        }
     }
 
     private fun startVoiceRecognition() {
