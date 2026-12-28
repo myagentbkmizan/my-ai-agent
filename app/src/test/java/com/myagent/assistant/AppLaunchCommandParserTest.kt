@@ -14,6 +14,7 @@ class AppLaunchCommandParserTest {
     @Test fun keepsUnknownAppNameForInstalledAppLookup() {
         assertEquals("Calculator", AppLaunchCommandParser.parse("Open Calculator")?.appName)
         assertNull(AppLaunchCommandParser.parse("স্ক্রিন বিশ্লেষণ করো"))
+        assertNull(AppLaunchCommandParser.parse("open website https://example.com"))
         assertNull(AppLaunchCommandParser.parse(""))
     }
 }
