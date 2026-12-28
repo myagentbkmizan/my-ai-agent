@@ -2,8 +2,8 @@ import { buildPlan, localReply } from "./brain.js";
 import { listProviders, generateWithProvider } from "./providers.js";
 import { readJsonBody } from "./request.js";
 // Cloudflare Workers entry point for Muntasir personal AI assistant.
-const MODEL = "gemini-3.8-flash";
-const FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_MODEL = "gemini-3.8-flash";
+const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const AGENTS = {
   coordinator: "You are the Coordinator Agent. Understand the user's goal, route to a specialist, and give a practical answer in the user's language.",
   phone: "You are the Phone Assistant. Basic launches of supported installed apps can be handled by Android intents. Taps, swipes, text entry, and cross-app control require an explicitly enabled Android Accessibility service and user confirmation. Never claim an action occurred unless the Android app confirms it.",
@@ -34,10 +34,12 @@ function json(data, status, origin) {
 }
 export default {
   async fetch(request, env) {
+    const model = String(env.GEMINI_MODEL || DEFAULT_MODEL).trim();
+    const fallbackModel = String(env.GEMINI_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL).trim();
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "hybrid", brain: "my-ai-hybrid-v1", languageModel: listProviders(env).some(provider => provider.configured) ? "provider-configured" : "local-only", model: MODEL, fallbackModel: FALLBACK_MODEL, aiConfigured: listProviders(env).some(provider => provider.configured), geminiConfigured: Boolean(env.GEMINI_API_KEY), imageConfigured: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY), searchConfigured: Boolean(env.BRAVE_SEARCH_API_KEY) }, 200, origin);
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, provider: "hybrid", brain: "my-ai-hybrid-v1", languageModel: listProviders(env).some(provider => provider.configured) ? "provider-configured" : "local-only", model, fallbackModel, aiConfigured: listProviders(env).some(provider => provider.configured), geminiConfigured: Boolean(env.GEMINI_API_KEY), imageConfigured: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY), searchConfigured: Boolean(env.BRAVE_SEARCH_API_KEY) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/agents") return json({ brain: "my-ai-hybrid-v1", agents: Object.keys(AGENTS) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/models") return json({ defaultProvider: "gemini", providers: listProviders(env) }, 200, origin);
     if (request.method === "GET" && url.pathname === "/capabilities") {
@@ -87,7 +89,7 @@ export default {
         if (env.GEMINI_API_KEY && results.length) {
           try {
             const prompt = "নিচের ওয়েব সার্চ ফলাফলের ভিত্তিতে বাংলায় সংক্ষিপ্ত, নির্ভুল উত্তর দাও। প্রতিটি তথ্যের পাশে সংশ্লিষ্ট URL উল্লেখ করো। ফলাফলে নেই এমন তথ্য বানাবে না। প্রশ্ন: " + query + "\n\n" + results.map((item, index) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n");
-            const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
+            const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + candidateModel + ":generateContent", {
               method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
               body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1200 } }),
               signal: AbortSignal.timeout(15000)
@@ -204,10 +206,10 @@ export default {
         contents,
         generationConfig: { maxOutputTokens: 2048 }
       });
-      let response, result, usedModel = MODEL;
-      for (const model of [MODEL, FALLBACK_MODEL]) {
-        usedModel = model;
-        const attempts = model === MODEL ? 2 : 1;
+      let response, result, usedModel = model;
+      for (const candidateModel of [model, fallbackModel]) {
+        usedModel = candidateModel;
+        const attempts = candidateModel === model ? 2 : 1;
         for (let attempt = 0; attempt < attempts; attempt++) {
           try {
             response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
@@ -216,8 +218,8 @@ export default {
             });
             result = await response.json().catch(() => ({}));
           } catch (requestError) {
-            console.error("Gemini request timed out or failed", model, String(requestError));
-            if (model === MODEL) { response = { ok: false, status: 504 }; result = { error: { message: "Primary Gemini model timed out after 25 seconds." } }; break; }
+            console.error("Gemini request timed out or failed", candidateModel, String(requestError));
+            if (candidateModel === model) { response = { ok: false, status: 504 }; result = { error: { message: "Primary Gemini model timed out after 25 seconds." } }; break; }
             return json({ error: "Gemini উত্তর দিতে বেশি সময় নিচ্ছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", providerStatus: 504, model }, 504, origin);
           }
           if (response.ok) break;
@@ -225,7 +227,7 @@ export default {
           break;
         }
         if (response.ok) break;
-        if (model === MODEL && [403, 404, 429, 503, 504].includes(response.status)) continue;
+        if (candidateModel === model && [403, 404, 429, 503, 504].includes(response.status)) continue;
         break;
       }
       if (!response?.ok) {
