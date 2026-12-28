@@ -517,47 +517,16 @@ class FloatingAgentService : Service() {
             return "Accessibility বন্ধ; প্রস্তাবিত অ্যাকশন চালানো হয়নি।"
         }
         val snapshot = AgentAccessibilityService.captureStructuredSnapshot()
-        if (sourceSnapshot == null || sourceSnapshot.packageName != snapshot.packageName) {
-            return "বিশ্লেষণের পর অ্যাপ/স্ক্রিন বদলেছে; পুরোনো প্রস্তাব চালানো হয়নি। নতুন করে স্ক্রিন বিশ্লেষণ করুন।"
+        if (sourceSnapshot == null || !ScreenVisionDecisionGuard.isCurrent(decision, sourceSnapshot, snapshot)) {
+            return "বিশ্লেষণের পর অ্যাপ, বাটন বা স্ক্রলযোগ্য উপাদান বদলেছে; পুরোনো প্রস্তাব চালানো হয়নি। নতুন করে স্ক্রিন বিশ্লেষণ করুন।"
         }
         return when (decision.action) {
-            ScreenVisionDecisionParser.Action.CLICK_TEXT -> {
-                val sourceMatches = sourceSnapshot.buttons.filter {
-                    it.enabled && it.label.equals(decision.target, ignoreCase = true)
-                }
-                val currentMatches = snapshot.buttons.filter {
-                    it.enabled && it.label.equals(decision.target, ignoreCase = true)
-                }
-                val sameButton = sourceMatches.size == 1 && currentMatches.size == 1 &&
-                    sourceMatches.single().id == currentMatches.single().id &&
-                    sourceMatches.single().bounds == currentMatches.single().bounds
-                if (!sameButton) {
-                    "প্রস্তাবিত বাটনটি আগের অবস্থানে নেই বা অনন্য নয়; নিরাপত্তার জন্য চাপ দেওয়া হয়নি। নতুন করে স্ক্রিন বিশ্লেষণ করুন।"
-                } else {
-                    actionController.clickVisibleText(decision.target).message
-                }
-            }
-            ScreenVisionDecisionParser.Action.SCROLL_DOWN -> {
-                val oldScrollables = sourceSnapshot.elements.filter { it.scrollable }
-                val stillVisible = oldScrollables.any { old ->
-                    snapshot.elements.any { it.scrollable && it.id == old.id && it.bounds == old.bounds }
-                }
-                if (!stillVisible) {
-                    "আগের স্ক্রলযোগ্য উপাদানটি আর দৃশ্যমান নেই; অ্যাকশন করা হয়নি।"
-                } else actionController.scroll(true).message
-            }
-            ScreenVisionDecisionParser.Action.SCROLL_UP -> {
-                val oldScrollables = sourceSnapshot.elements.filter { it.scrollable }
-                val stillVisible = oldScrollables.any { old ->
-                    snapshot.elements.any { it.scrollable && it.id == old.id && it.bounds == old.bounds }
-                }
-                if (!stillVisible) {
-                    "আগের স্ক্রলযোগ্য উপাদানটি আর দৃশ্যমান নেই; অ্যাকশন করা হয়নি।"
-                } else actionController.scroll(false).message
-            }
+            ScreenVisionDecisionParser.Action.CLICK_TEXT ->
+                actionController.clickVisibleText(decision.target).message
+            ScreenVisionDecisionParser.Action.SCROLL_DOWN -> actionController.scroll(true).message
+            ScreenVisionDecisionParser.Action.SCROLL_UP -> actionController.scroll(false).message
             ScreenVisionDecisionParser.Action.NONE ->
                 "AI কোনো অ্যাকশন প্রস্তাব করেনি; কিছু করা হয়নি।"
-        }
     }
 
     /** Captures and sends a screenshot only after an explicit user vision command. */
