@@ -227,6 +227,7 @@ class FloatingAgentService : Service() {
         }
         if (normalized in setOf("প্রস্তাবিত অ্যাকশন বাতিল করো", "সাজেশন বাতিল করো", "reject suggested action")) {
             pendingScreenDecision = null
+            pendingScreenDecisionSnapshot = null
             return "AI-এর প্রস্তাবিত অ্যাকশন বাতিল করা হয়েছে; কোনো অ্যাকশন করা হয়নি।"
         }
         val taskCommand = MultiStepTaskCommandParser.parse(value)
@@ -390,6 +391,7 @@ class FloatingAgentService : Service() {
     private var activeTaskGoal: String = ""
     private var activeTaskState: TaskExecutionState? = null
     private var pendingScreenDecision: ScreenVisionDecisionParser.Decision? = null
+    private var pendingScreenDecisionSnapshot: ScreenSnapshot? = null
 
     /** Advances one reviewable step at a time; navigation actions remain user-directed. */
     private fun handleMultiStepTaskCommand(command: MultiStepTaskCommandParser.Command): String {
@@ -508,30 +510,49 @@ class FloatingAgentService : Service() {
     private fun executePendingScreenDecision(): String {
         val decision = pendingScreenDecision
             ?: return "অনুমোদনের জন্য কোনো বর্তমান AI প্রস্তাব নেই। আগে স্ক্রিন বুঝে বলুন।"
+        val sourceSnapshot = pendingScreenDecisionSnapshot
         pendingScreenDecision = null
+        pendingScreenDecisionSnapshot = null
         if (!AgentAccessibilityService.isEnabled()) {
             return "Accessibility বন্ধ; প্রস্তাবিত অ্যাকশন চালানো হয়নি।"
         }
         val snapshot = AgentAccessibilityService.captureStructuredSnapshot()
+        if (sourceSnapshot == null || sourceSnapshot.packageName != snapshot.packageName) {
+            return "বিশ্লেষণের পর অ্যাপ/স্ক্রিন বদলেছে; পুরোনো প্রস্তাব চালানো হয়নি। নতুন করে স্ক্রিন বিশ্লেষণ করুন।"
+        }
         return when (decision.action) {
             ScreenVisionDecisionParser.Action.CLICK_TEXT -> {
-                val matches = snapshot.buttons.filter {
+                val sourceMatches = sourceSnapshot.buttons.filter {
                     it.enabled && it.label.equals(decision.target, ignoreCase = true)
                 }
-                if (matches.size != 1) {
-                    "প্রস্তাবিত বাটনটি এখন দৃশ্যমান বা অনন্য নয়; নিরাপত্তার জন্য চাপ দেওয়া হয়নি। নতুন করে স্ক্রিন বিশ্লেষণ করুন।"
+                val currentMatches = snapshot.buttons.filter {
+                    it.enabled && it.label.equals(decision.target, ignoreCase = true)
+                }
+                val sameButton = sourceMatches.size == 1 && currentMatches.size == 1 &&
+                    sourceMatches.single().id == currentMatches.single().id &&
+                    sourceMatches.single().bounds == currentMatches.single().bounds
+                if (!sameButton) {
+                    "প্রস্তাবিত বাটনটি আগের অবস্থানে নেই বা অনন্য নয়; নিরাপত্তার জন্য চাপ দেওয়া হয়নি। নতুন করে স্ক্রিন বিশ্লেষণ করুন।"
                 } else {
                     actionController.clickVisibleText(decision.target).message
                 }
             }
             ScreenVisionDecisionParser.Action.SCROLL_DOWN -> {
-                if (snapshot.elements.none { it.scrollable }) {
-                    "স্ক্রলযোগ্য উপাদান পাওয়া যায়নি; অ্যাকশন করা হয়নি।"
+                val oldScrollables = sourceSnapshot.elements.filter { it.scrollable }
+                val stillVisible = oldScrollables.any { old ->
+                    snapshot.elements.any { it.scrollable && it.id == old.id && it.bounds == old.bounds }
+                }
+                if (!stillVisible) {
+                    "আগের স্ক্রলযোগ্য উপাদানটি আর দৃশ্যমান নেই; অ্যাকশন করা হয়নি।"
                 } else actionController.scroll(true).message
             }
             ScreenVisionDecisionParser.Action.SCROLL_UP -> {
-                if (snapshot.elements.none { it.scrollable }) {
-                    "স্ক্রলযোগ্য উপাদান পাওয়া যায়নি; অ্যাকশন করা হয়নি।"
+                val oldScrollables = sourceSnapshot.elements.filter { it.scrollable }
+                val stillVisible = oldScrollables.any { old ->
+                    snapshot.elements.any { it.scrollable && it.id == old.id && it.bounds == old.bounds }
+                }
+                if (!stillVisible) {
+                    "আগের স্ক্রলযোগ্য উপাদানটি আর দৃশ্যমান নেই; অ্যাকশন করা হয়নি।"
                 } else actionController.scroll(false).message
             }
             ScreenVisionDecisionParser.Action.NONE ->
@@ -546,6 +567,7 @@ class FloatingAgentService : Service() {
             return
         }
         pendingScreenDecision = null
+        pendingScreenDecisionSnapshot = null
         statusView?.text = "স্ক্রিন ক্যাপচার হচ্ছে…"
         val started = AgentAccessibilityService.captureScreen { bitmap, error ->
             if (bitmap == null) {
@@ -554,6 +576,7 @@ class FloatingAgentService : Service() {
                 }
                 return@captureScreen
             }
+            val snapshotAtCapture = AgentAccessibilityService.captureStructuredSnapshot()
             try {
                 val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height).toFloat())
                 val resized = if (scale < 1f) {
@@ -625,6 +648,7 @@ class FloatingAgentService : Service() {
                     }.orEmpty()
                     android.os.Handler(mainLooper).post {
                         pendingScreenDecision = decision?.takeIf { it.action != ScreenVisionDecisionParser.Action.NONE }
+                        pendingScreenDecisionSnapshot = if (pendingScreenDecision != null) snapshotAtCapture else null
                         statusView?.text = message + suggestion
                     }
                 }
