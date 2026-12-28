@@ -89,7 +89,7 @@ export default {
         if (env.GEMINI_API_KEY && results.length) {
           try {
             const prompt = "নিচের ওয়েব সার্চ ফলাফলের ভিত্তিতে বাংলায় সংক্ষিপ্ত, নির্ভুল উত্তর দাও। প্রতিটি তথ্যের পাশে সংশ্লিষ্ট URL উল্লেখ করো। ফলাফলে নেই এমন তথ্য বানাবে না। প্রশ্ন: " + query + "\n\n" + results.map((item, index) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n");
-            const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + candidateModel + ":generateContent", {
+            const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
               method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
               body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1200 } }),
               signal: AbortSignal.timeout(15000)
