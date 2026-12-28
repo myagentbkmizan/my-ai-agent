@@ -716,7 +716,7 @@ private fun AssistantScreen() {
         val raw = text.trim()
         if (raw.isBlank()) return null
         val value = raw.lowercase(Locale.ROOT)
-        val launchVerb = Regex("(খোলো|খুলে দাও|খুলুন|ওপেন করো|চালু করো|চালু|open|launch|start)", RegexOption.IGNORE_CASE)
+        val launchVerb = Regex("(খোলো|খুলে দাও|খুলে|খুলুন|ওপেন করো|ওপেন|চালু করো|চালু করে দাও|চালু|open|launch|start)", RegexOption.IGNORE_CASE)
         if (!launchVerb.containsMatchIn(value)) return null
 
         val settingsRequested = value.contains("সেটিংস") || value.contains("settings")
@@ -734,7 +734,11 @@ private fun AssistantScreen() {
             listOf("হোয়াটসঅ্যাপ", "হোয়াটসঅ্যাপ", "হোয়াটস অ্যাপ", "whatsapp", "what's app") to "com.whatsapp",
             listOf("ফেসবুক", "facebook") to "com.facebook.katana",
             listOf("মেসেঞ্জার", "messenger") to "com.facebook.orca",
-            listOf("জিমেইল", "gmail", "গুগল মেইল", "google mail") to "com.google.android.gm"
+            listOf("জিমেইল", "gmail", "গুগল মেইল", "google mail") to "com.google.android.gm",
+            listOf("ইনস্টাগ্রাম", "instagram") to "com.instagram.android",
+            listOf("টেলিগ্রাম", "telegram") to "org.telegram.messenger",
+            listOf("টিকটক", "tiktok") to "com.zhiliaoapp.musically",
+            listOf("গুগল ম্যাপস", "গুগল ম্যাপ", "google maps", "maps") to "com.google.android.apps.maps"
         )
         val alias = aliases.firstOrNull { (names, _) -> names.any { value.contains(it) } }
         val packageManager = context.packageManager
@@ -753,7 +757,7 @@ private fun AssistantScreen() {
                 launchPackage(alias.second, label)
             } else {
                 val requestedName = raw
-                    .replace(Regex("(অ্যাপ্লিকেশন|অ্যাপ|খোলো|খুলে দাও|খুলুন|ওপেন করো|চালু করো|চালু|open|launch|start)", RegexOption.IGNORE_CASE), " ")
+                    .replace(Regex("(অ্যাপ্লিকেশন|অ্যাপ|খোলো|খুলে দাও|খুলে|খুলুন|ওপেন করো|ওপেন|চালু করো|চালু করে দাও|চালু|open|launch|start)", RegexOption.IGNORE_CASE), " ")
                     .replace(Regex("[\\p{Punct}\\s]+"), " ")
                     .trim()
                 if (requestedName.isBlank() || requestedName.equals("অ্যাপ", ignoreCase = true)) return null
