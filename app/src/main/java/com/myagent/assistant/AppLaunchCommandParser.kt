@@ -21,6 +21,7 @@ object AppLaunchCommandParser {
         val clean = command.trim().replace(Regex("\\s+"), " ")
         if (clean.isBlank()) return null
         val lower = clean.lowercase(Locale.ROOT)
+        if (lower.contains("website") || lower.contains("url") || lower.contains("ওয়েবসাইট") || lower.contains("ওয়েবসাইট")) return null
         val launchVerb = Regex("(খোলো|খুলে দাও|ওপেন করো|চালু করো|open|launch|open app)")
         if (!launchVerb.containsMatchIn(lower)) return null
 
