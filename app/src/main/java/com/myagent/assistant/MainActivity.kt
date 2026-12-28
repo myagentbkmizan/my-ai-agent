@@ -713,38 +713,79 @@ private fun AssistantScreen() {
     }
 
     fun processAppLaunch(text: String): String? {
-        val value = text.trim().lowercase(Locale.ROOT)
-        if (!Regex("(খোলো|খুলে দাও|ওপেন করো|চালু করো|open|launch)").containsMatchIn(value)) return null
-        val packageName = when {
-            value.contains("প্লে স্টোর") || value.contains("play store") -> "com.android.vending"
-            value.contains("ক্রোম") || value.contains("chrome") -> "com.android.chrome"
-            value.contains("ইউটিউব") || value.contains("youtube") -> "com.google.android.youtube"
-            else -> null
+        val raw = text.trim()
+        if (raw.isBlank()) return null
+        val value = raw.lowercase(Locale.ROOT)
+        val launchVerb = Regex("(খোলো|খুলে দাও|খুলুন|ওপেন করো|চালু করো|চালু|open|launch|start)", RegexOption.IGNORE_CASE)
+        if (!launchVerb.containsMatchIn(value)) return null
+
+        val settingsRequested = value.contains("সেটিংস") || value.contains("settings")
+        if (settingsRequested) {
+            return runCatching {
+                context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "সেটিংস খোলার নির্দেশ পাঠানো হয়েছে।"
+            }.getOrElse { "সেটিংস খোলা যায়নি: ${it.message ?: "ফোনের অনুমতি বা সিস্টেম সমস্যা"}" }
         }
+
+        val aliases = listOf(
+            listOf("প্লে স্টোর", "প্লে স্টোর অ্যাপ", "play store", "google play") to "com.android.vending",
+            listOf("ক্রোম", "গুগল ক্রোম", "chrome", "google chrome") to "com.android.chrome",
+            listOf("ইউটিউব", "youtube") to "com.google.android.youtube",
+            listOf("হোয়াটসঅ্যাপ", "হোয়াটসঅ্যাপ", "হোয়াটস অ্যাপ", "whatsapp", "what's app") to "com.whatsapp",
+            listOf("ফেসবুক", "facebook") to "com.facebook.katana",
+            listOf("মেসেঞ্জার", "messenger") to "com.facebook.orca",
+            listOf("জিমেইল", "gmail", "গুগল মেইল", "google mail") to "com.google.android.gm"
+        )
+        val alias = aliases.firstOrNull { (names, _) -> names.any { value.contains(it) } }
+        val packageManager = context.packageManager
+
+        fun launchPackage(packageName: String, label: String): String {
+            val intent = packageManager.getLaunchIntentForPackage(packageName)
+                ?: return "“$label” ইনস্টল করা নেই অথবা Android এটি চালু করার অনুমতি দিচ্ছে না।"
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return "“$label” অ্যাপ খোলার নির্দেশ পাঠানো হয়েছে।"
+        }
+
         return try {
-            val launchIntent = when {
-                value.contains("সেটিংস") || value.contains("settings") -> Intent(android.provider.Settings.ACTION_SETTINGS)
-                packageName != null -> context.packageManager.getLaunchIntentForPackage(packageName)
-                    ?: return "এই অ্যাপটি ফোনে ইনস্টল করা নেই অথবা খোলার অনুমতি পাওয়া যায়নি।"
-                else -> {
-                    val requestedName = value.replace(Regex("(অ্যাপ্লিকেশন|অ্যাপ|খোলো|খুলে দাও|ওপেন করো|চালু করো|open|launch)"), " ").trim()
-                    if (requestedName.isBlank()) return null
-                    val matches = context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
-                        .mapNotNull { info ->
-                            val label = context.packageManager.getApplicationLabel(info).toString()
-                            if (label.contains(requestedName, ignoreCase = true) || requestedName.contains(label, ignoreCase = true)) {
-                                info.packageName to label
-                            } else null
-                        }
-                    if (matches.size > 1) return "একাধিক অ্যাপ মিলে গেছে: " + matches.take(8).joinToString("、") { it.second } + "। কোনটি খুলব বলুন।"
-                    val match = matches.singleOrNull() ?: return "ইনস্টল করা অ্যাপের মধ্যে “$requestedName” পাওয়া যায়নি।"
-                    context.packageManager.getLaunchIntentForPackage(match.first)
-                        ?: return "“${match.second}” অ্যাপটি খোলা যায়নি।"
+            if (alias != null) {
+                val label = alias.first.first()
+                launchPackage(alias.second, label)
+            } else {
+                val requestedName = raw
+                    .replace(Regex("(অ্যাপ্লিকেশন|অ্যাপ|খোলো|খুলে দাও|খুলুন|ওপেন করো|চালু করো|চালু|open|launch|start)", RegexOption.IGNORE_CASE), " ")
+                    .replace(Regex("[\\p{Punct}\\s]+"), " ")
+                    .trim()
+                if (requestedName.isBlank() || requestedName.equals("অ্যাপ", ignoreCase = true)) return null
+
+                // Android 11+ package visibility: enumerate launchable apps, not every installed package.
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val launchableApps = packageManager.queryIntentActivities(launcherIntent, 0)
+                    .mapNotNull { resolveInfo ->
+                        val activity = resolveInfo.activityInfo ?: return@mapNotNull null
+                        val label = resolveInfo.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+                        if (label.isBlank() || activity.packageName.isBlank()) null
+                        else activity.packageName to label
+                    }
+                    .distinctBy { it.first }
+
+                fun normalizeName(name: String): String =
+                    name.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+                val wanted = normalizeName(requestedName)
+                val exact = launchableApps.filter { (_, label) -> normalizeName(label) == wanted }
+                val matches = if (exact.isNotEmpty()) exact else launchableApps.filter { (_, label) ->
+                    val candidate = normalizeName(label)
+                    wanted.length >= 3 && (candidate.contains(wanted) || wanted.contains(candidate))
                 }
+
+                if (matches.size > 1) {
+                    return "একাধিক অ্যাপ মিলে গেছে: " + matches.take(8).joinToString("、") { it.second } + "। কোনটি খুলব বলুন।"
+                }
+                val match = matches.singleOrNull()
+                    ?: return "ফোনের হোম-স্ক্রিনে চালু করা যায় এমন অ্যাপের মধ্যে “$requestedName” পাওয়া যায়নি।"
+                launchPackage(match.first, match.second)
             }
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(launchIntent)
-            "ঠিক আছে, অ্যাপটি খোলার নির্দেশ ফোনে পাঠানো হয়েছে।"
         } catch (e: Exception) {
             "অ্যাপ খোলা যায়নি: ${e.message ?: "ফোনের অনুমতি বা অ্যাপ সমস্যা"}"
         }
