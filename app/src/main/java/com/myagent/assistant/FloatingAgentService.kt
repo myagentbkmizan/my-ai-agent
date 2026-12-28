@@ -222,6 +222,11 @@ class FloatingAgentService : Service() {
     private fun handleLocalCommand(command: String): String? {
         val value = command.trim()
         val normalized = value.lowercase(java.util.Locale.ROOT)
+        val visionRequest = ScreenVisionCommandParser.parse(value)
+        if (visionRequest != null) {
+            startScreenVisionAnalysis(visionRequest)
+            return "স্ক্রিনের ছবি নিরাপদে ক্যাপচার করে নির্বাচিত AI-তে বিশ্লেষণের জন্য পাঠানো হচ্ছে। কোনো বাটনে নিজে থেকে চাপ দেওয়া হবে না।"
+        }
         val appRequest = AppLaunchCommandParser.parse(value)
         if (appRequest != null) return launchRequestedApp(appRequest)
         val uiCommand = FloatingUiCommandParser.parse(value)
@@ -368,6 +373,91 @@ class FloatingAgentService : Service() {
             FloatingUiCommandParser.Kind.RECENTS -> actionController.openRecents().message
             FloatingUiCommandParser.Kind.VERIFY ->
                 actionController.verifyExpectedText(command.argument).message
+        }
+    }
+
+
+    /** Captures and sends a screenshot only after an explicit user vision command. */
+    private fun startScreenVisionAnalysis(request: ScreenVisionCommandParser.Request) {
+        if (!AgentAccessibilityService.isEnabled()) {
+            statusView?.text = "স্ক্রিন বুঝতে আগে Android Accessibility চালু করুন।"
+            return
+        }
+        statusView?.text = "স্ক্রিন ক্যাপচার হচ্ছে…"
+        val started = AgentAccessibilityService.captureScreen { bitmap, error ->
+            if (bitmap == null) {
+                android.os.Handler(mainLooper).post {
+                    statusView?.text = error ?: "স্ক্রিন ক্যাপচার করা যায়নি।"
+                }
+                return@captureScreen
+            }
+            try {
+                val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height).toFloat())
+                val resized = if (scale < 1f) {
+                    android.graphics.Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else bitmap
+                val imageBytes = java.io.ByteArrayOutputStream().use { output ->
+                    resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output)
+                    output.toByteArray()
+                }
+                if (resized !== bitmap) resized.recycle()
+                require(imageBytes.size <= 7 * 1024 * 1024) { "স্ক্রিনশট ৭ MB সীমা ছাড়িয়েছে; পাঠানো হয়নি।" }
+                val files = JSONArray().put(
+                    JSONObject()
+                        .put("mimeType", "image/jpeg")
+                        .put("data", android.util.Base64.encodeToString(imageBytes, android.util.Base64.NO_WRAP))
+                )
+                thread(name = "MuntasirScreenVision") {
+                    val result = runCatching {
+                        val prefs = getSharedPreferences("agent", MODE_PRIVATE)
+                        val endpoint = (prefs.getString("endpoint", "https://my-ai-agent-api.asifkhanmubin70.workers.dev") ?: "")
+                            .trim().trimEnd('/')
+                        require(endpoint.startsWith("https://")) { "Backend HTTPS URL সঠিক নয়।" }
+                        val provider = prefs.getString("ai_provider", "gemini") ?: "gemini"
+                        require(provider != "local") { "Offline Local AI-তে এখনো Vision মডেল যুক্ত হয়নি। Gemini বা অন্য Cloud AI নির্বাচন করুন।" }
+                        val connection = (URL("$endpoint/chat").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 20000
+                            readTimeout = 90000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        }
+                        try {
+                            val body = JSONObject()
+                                .put("message", ScreenVisionCommandParser.buildPrompt(request))
+                                .put("history", JSONArray())
+                                .put("provider", provider)
+                                .put("attachment", JSONObject().put("files", files).put("name", "বর্তমান স্ক্রিন.jpg"))
+                            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                            val code = connection.responseCode
+                            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                            val response = stream.bufferedReader().use { it.readText() }
+                            val json = JSONObject(response)
+                            if (code !in 200..299) throw IllegalStateException(json.optString("error", "AI সার্ভার সমস্যা ($code)"))
+                            json.optString("reply").ifBlank { "AI স্ক্রিন বিশ্লেষণের উত্তর দেয়নি।" }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }
+                    val message = result.fold(
+                        onSuccess = { "স্ক্রিন বিশ্লেষণ:\\n$it" },
+                        onFailure = { "স্ক্রিন বিশ্লেষণ করা যায়নি: ${it.message ?: "অজানা সমস্যা"}" }
+                    )
+                    android.os.Handler(mainLooper).post { statusView?.text = message }
+                }
+            } catch (failure: Exception) {
+                statusView?.text = "স্ক্রিন বিশ্লেষণ প্রস্তুত করা যায়নি: ${failure.message ?: "অজানা সমস্যা"}"
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        if (!started && statusView?.text == "স্ক্রিন ক্যাপচার হচ্ছে…") {
+            statusView?.text = "স্ক্রিন ক্যাপচার শুরু করা যায়নি। Accessibility ও Android সংস্করণ পরীক্ষা করুন।"
         }
     }
 
