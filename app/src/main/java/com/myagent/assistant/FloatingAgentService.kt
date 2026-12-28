@@ -445,7 +445,7 @@ class FloatingAgentService : Service() {
                         }
                     }
                     val message = result.fold(
-                        onSuccess = { "স্ক্রিন বিশ্লেষণ:\\n$it" },
+                        onSuccess = { "স্ক্রিন বিশ্লেষণ:\n$it" },
                         onFailure = { "স্ক্রিন বিশ্লেষণ করা যায়নি: ${it.message ?: "অজানা সমস্যা"}" }
                     )
                     android.os.Handler(mainLooper).post { statusView?.text = message }
